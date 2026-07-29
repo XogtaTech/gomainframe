@@ -1,12 +1,23 @@
 # gomainframe — pure-Go EBCDIC/COBOL decode library
 
-.PHONY: build test check fixtures fuzz
+.PHONY: all build test check test-all fixtures fuzz help
 
+.DEFAULT_GOAL := all
+
+## all: build + vet + gofmt + tests (default)
+all: check
+
+## build: compile every package
 build:
 	go build ./...
 
+## test: run the test suite
 test:
 	go test ./...
+
+## test-all: tests with the race detector
+test-all:
+	go test -race ./...
 
 ## check: build + vet + gofmt + tests
 check: build
@@ -25,3 +36,7 @@ fuzz:
 	go test ./copybook -run x -fuzz FuzzParse    -fuzztime $(FUZZTIME)
 	go test ./decode   -run x -fuzz FuzzDecoders -fuzztime $(FUZZTIME)
 	go test ./reader   -run x -fuzz FuzzFraming  -fuzztime $(FUZZTIME)
+
+## help: list the available targets
+help:
+	@grep -E '^## ' $(MAKEFILE_LIST) | sed 's/^## /  /'
