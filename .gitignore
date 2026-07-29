@@ -1,0 +1,10 @@
+# macOS
+.DS_Store
+
+# Go build / test artifacts
+*.test
+*.out
+coverage.out
+
+# Fuzzing corpus generated at runtime (crashers under testdata/fuzz are
+# committed on purpose — they are regression seeds).

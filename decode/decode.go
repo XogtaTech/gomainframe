@@ -1,0 +1,413 @@
+// Package decode implements the low-level numeric decoders for EBCDIC
+// mainframe fields: zoned decimal (USAGE DISPLAY), packed decimal (COMP-3),
+// binary (COMP/COMP-4/BINARY) and native floating point (COMP-1/COMP-2).
+//
+// These functions operate on raw bytes only and have no dependency beyond the
+// standard library, which keeps the arithmetic core independently testable.
+// Every numeric decoder returns the *unscaled* integer value as a *big.Int;
+// the caller is responsible for applying the PICTURE scale (the V position).
+package decode
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"math"
+	"math/big"
+	"strings"
+)
+
+// DecodeZoned decodes a zoned-decimal (USAGE DISPLAY numeric) field. raw holds
+// exactly one byte per digit. When signed, the sign lives in the zone (high)
+// nibble of the trailing byte, or the leading byte when signLeading is set:
+// a high nibble of 0xD (or 0xB) means negative; 0xC/0xF mean positive.
+// The digit value is always the low nibble, so overpunch sign bytes such as
+// EBCDIC '{' 'A'..'I' (positive) and '}' 'J'..'R' (negative) decode correctly.
+func DecodeZoned(raw []byte, signed, signLeading bool) (*big.Int, error) {
+	return DecodeZonedStrict(raw, signed, signLeading, false)
+}
+
+// DecodeZonedStrict is DecodeZoned with strict_sign_overpunch: when strict is
+// set and the field is unsigned, a sign/overpunch zone (trailing high nibble
+// other than 0xF) is rejected rather than silently accepted.
+//
+// Regardless of strict, a byte whose digit (low) nibble is not 0-9 is rejected:
+// such a byte cannot be a zoned digit under any code page, so accepting it would
+// silently yield a wrong number. strict additionally requires the zone (high)
+// nibble of every non-sign byte to be 0xF, which is what rejects EBCDIC text
+// that happens to have digit-valued low nibbles (e.g. "ABC" -> 123).
+func DecodeZonedStrict(raw []byte, signed, signLeading, strict bool) (*big.Int, error) {
+	if len(raw) == 0 {
+		return nil, errors.New("decode: empty zoned field")
+	}
+	if strict && !signed {
+		hi := (signByte(raw, signLeading) >> 4) & 0x0F
+		if hi != 0x0F {
+			return nil, fmt.Errorf("decode: unexpected sign overpunch (zone 0x%X) on unsigned field", hi)
+		}
+	}
+	signIdx := len(raw) - 1
+	if signLeading {
+		signIdx = 0
+	}
+	v := new(big.Int)
+	ten := big.NewInt(10)
+	for i, b := range raw {
+		if d := b & 0x0F; d > 9 {
+			return nil, fmt.Errorf("decode: invalid zoned digit nibble 0x%X at byte %d", d, i)
+		}
+		if strict && i != signIdx {
+			if hi := (b >> 4) & 0x0F; hi != 0x0F {
+				return nil, fmt.Errorf("decode: invalid zone nibble 0x%X at byte %d (want 0xF)", hi, i)
+			}
+		}
+		v.Mul(v, ten)
+		v.Add(v, big.NewInt(int64(b&0x0F)))
+	}
+	if signed && isNegativeZone(signByte(raw, signLeading)) {
+		v.Neg(v)
+	}
+	return v, nil
+}
+
+// DecodeExplicitPoint decodes a numeric DISPLAY field that stores a literal
+// decimal point, e.g. "PIC S9(3).99". Such a field turns up in two shapes in
+// real extracts and both must work:
+//
+//   - fully populated and right-justified, with the sign overpunched onto the
+//     final digit — "305.0" followed by 0xD3 ('L') is -305.03;
+//   - left-justified text padded with blanks — "789.09     " is 789.09.
+//
+// so the bytes are read as digits and point characters, blanks are ignored, and
+// an overpunched zone on the last digit or a leading/trailing +/- sets the sign.
+// scale supplies the implied decimal position when the stored text has no point.
+func DecodeExplicitPoint(raw []byte, scale int) (string, error) {
+	// Trim the padding blanks and low-values that surround a left-justified value.
+	trimmed := raw
+	for len(trimmed) > 0 && isPad(trimmed[0]) {
+		trimmed = trimmed[1:]
+	}
+	for len(trimmed) > 0 && isPad(trimmed[len(trimmed)-1]) {
+		trimmed = trimmed[:len(trimmed)-1]
+	}
+	if len(trimmed) == 0 {
+		return "0", nil
+	}
+
+	neg := false
+	// A separate sign character at either end.
+	switch {
+	case trimmed[0] == 0x60 || trimmed[0] == '-':
+		neg, trimmed = true, trimmed[1:]
+	case trimmed[0] == 0x4E || trimmed[0] == '+':
+		trimmed = trimmed[1:]
+	}
+	if n := len(trimmed); n > 0 {
+		switch trimmed[n-1] {
+		case 0x60, '-':
+			neg, trimmed = true, trimmed[:n-1]
+		case 0x4E, '+':
+			trimmed = trimmed[:n-1]
+		}
+	}
+	if len(trimmed) == 0 {
+		return "0", nil
+	}
+	// An overpunched sign zone on the final digit.
+	if last := trimmed[len(trimmed)-1]; !isPoint(last) {
+		if hi := (last >> 4) & 0x0F; hi == 0x0D || hi == 0x0B {
+			neg = true
+		}
+	}
+
+	var b strings.Builder
+	sawPoint := false
+	for i, c := range trimmed {
+		if isPoint(c) {
+			if sawPoint {
+				return "", fmt.Errorf("decode: more than one decimal point in explicit-point field")
+			}
+			sawPoint = true
+			b.WriteByte('.')
+			continue
+		}
+		d := c & 0x0F
+		if d > 9 {
+			return "", fmt.Errorf("decode: invalid digit nibble 0x%X at byte %d of explicit-point field", d, i)
+		}
+		b.WriteByte('0' + d)
+	}
+	out := b.String()
+	if !sawPoint && scale > 0 {
+		out = insertPoint(out, scale)
+	}
+	if out == "" || out == "." {
+		return "0", nil
+	}
+	if strings.HasPrefix(out, ".") {
+		out = "0" + out
+	}
+	if neg && strings.ContainsFunc(out, func(r rune) bool { return r >= '1' && r <= '9' }) {
+		out = "-" + out
+	}
+	return out, nil
+}
+
+func isPad(b byte) bool   { return b == 0x40 || b == 0x20 || b == 0x00 }
+func isPoint(b byte) bool { return b == 0x4B || b == 0x2E }
+
+// insertPoint places a decimal point scale digits from the right of a digit
+// string, padding with leading zeros when the string is too short.
+func insertPoint(d string, scale int) string {
+	if len(d) <= scale {
+		d = strings.Repeat("0", scale-len(d)+1) + d
+	}
+	return d[:len(d)-scale] + "." + d[len(d)-scale:]
+}
+
+// DecodeZonedSeparate decodes a zoned-decimal field declared SIGN SEPARATE,
+// where the sign is a distinct EBCDIC character — '+' (0x4E) or '-' (0x60) —
+// rather than overpunched into a digit. With signLeading the sign is the first
+// byte and the digits follow; otherwise the sign is the last byte and the digits
+// precede it. The digit bytes are plain zoned digits (value in the low nibble).
+// The field width therefore includes the extra sign byte (layout accounts for
+// this via the +1 in elemBytes).
+func DecodeZonedSeparate(raw []byte, signLeading bool) (*big.Int, error) {
+	if len(raw) < 2 {
+		return nil, fmt.Errorf("decode: SIGN SEPARATE field too short (%d byte(s))", len(raw))
+	}
+	var sign byte
+	var digits []byte
+	if signLeading {
+		sign, digits = raw[0], raw[1:]
+	} else {
+		sign, digits = raw[len(raw)-1], raw[:len(raw)-1]
+	}
+	v := new(big.Int)
+	ten := big.NewInt(10)
+	for i, b := range digits {
+		if d := b & 0x0F; d > 9 {
+			return nil, fmt.Errorf("decode: invalid zoned digit nibble 0x%X at byte %d", d, i)
+		}
+		v.Mul(v, ten)
+		v.Add(v, big.NewInt(int64(b&0x0F)))
+	}
+	switch sign {
+	case 0x60: // EBCDIC '-'
+		v.Neg(v)
+	case 0x4E: // EBCDIC '+'
+		// positive; leave as-is
+	default:
+		return nil, fmt.Errorf("decode: invalid SIGN SEPARATE byte 0x%02X (want '+' 0x4E or '-' 0x60)", sign)
+	}
+	return v, nil
+}
+
+func signByte(raw []byte, leading bool) byte {
+	if leading {
+		return raw[0]
+	}
+	return raw[len(raw)-1]
+}
+
+func isNegativeZone(b byte) bool {
+	hi := (b >> 4) & 0x0F
+	return hi == 0x0D || hi == 0x0B
+}
+
+// DecodePacked decodes a packed-decimal (COMP-3 / PACKED-DECIMAL) field. Each
+// nibble is a decimal digit except the final low nibble, which is the sign:
+// 0xD/0xB negative; 0xC/0xF/0xA/0xE positive.
+func DecodePacked(raw []byte, signed bool) (*big.Int, error) {
+	if len(raw) == 0 {
+		return nil, errors.New("decode: empty packed field")
+	}
+	v := new(big.Int)
+	ten := big.NewInt(10)
+	nibbles := len(raw) * 2
+	for i := 0; i < nibbles-1; i++ { // every nibble except the trailing sign
+		b := raw[i/2]
+		var nib byte
+		if i%2 == 0 {
+			nib = (b >> 4) & 0x0F
+		} else {
+			nib = b & 0x0F
+		}
+		if nib > 9 {
+			return nil, fmt.Errorf("decode: invalid packed nibble 0x%X", nib)
+		}
+		v.Mul(v, ten)
+		v.Add(v, big.NewInt(int64(nib)))
+	}
+	if signed {
+		sign := raw[len(raw)-1] & 0x0F
+		if sign == 0x0D || sign == 0x0B {
+			v.Neg(v)
+		}
+	}
+	return v, nil
+}
+
+// DecodePackedUnsigned decodes an unsigned packed-decimal field (COMP-3U): every
+// nibble, including the last, is a decimal digit — there is no sign nibble. A
+// COMP-3U field therefore holds exactly 2 digits per byte.
+//
+// This differs from DecodePacked(raw, false), which still treats the final
+// nibble as a (ignored) sign position and so reads one digit fewer.
+func DecodePackedUnsigned(raw []byte) (*big.Int, error) {
+	if len(raw) == 0 {
+		return nil, errors.New("decode: empty packed field")
+	}
+	v := new(big.Int)
+	ten := big.NewInt(10)
+	for i := 0; i < len(raw)*2; i++ {
+		b := raw[i/2]
+		var nib byte
+		if i%2 == 0 {
+			nib = (b >> 4) & 0x0F
+		} else {
+			nib = b & 0x0F
+		}
+		if nib > 9 {
+			return nil, fmt.Errorf("decode: invalid unsigned packed nibble 0x%X", nib)
+		}
+		v.Mul(v, ten)
+		v.Add(v, big.NewInt(int64(nib)))
+	}
+	return v, nil
+}
+
+// DecodeBinary decodes a big-endian binary integer (COMP / COMP-4 / COMP-5 /
+// BINARY). Mainframe binary is network byte order; signed values are two's
+// complement.
+func DecodeBinary(raw []byte, signed bool) (*big.Int, error) {
+	return DecodeBinaryEndian(raw, signed, true)
+}
+
+// DecodeBinaryEndian decodes a binary integer with explicit byte order. Use
+// bigEndian=false for COMP-9 (little-endian binary).
+func DecodeBinaryEndian(raw []byte, signed, bigEndian bool) (*big.Int, error) {
+	if len(raw) == 0 {
+		return nil, errors.New("decode: empty binary field")
+	}
+	b := raw
+	if !bigEndian {
+		b = make([]byte, len(raw))
+		for i := range raw {
+			b[len(raw)-1-i] = raw[i]
+		}
+	}
+	v := new(big.Int).SetBytes(b)
+	if signed && b[0]&0x80 != 0 {
+		mod := new(big.Int).Lsh(big.NewInt(1), uint(8*len(b)))
+		v.Sub(v, mod)
+	}
+	return v, nil
+}
+
+// IsNull reports whether a raw field should be treated as SQL null under
+// improved_null_detection: all low-values (0x00), all EBCDIC spaces (0x40) or
+// all ASCII spaces (0x20). The ASCII case matters because the library also
+// reads ASCII/Latin-1 extracts, where padding is 0x20 rather than 0x40; 0x20 is
+// an unprintable control byte in EBCDIC, so accepting both is unambiguous.
+func IsNull(raw []byte) bool {
+	if len(raw) == 0 {
+		return true
+	}
+	allZero, allEBCDICSpace, allASCIISpace := true, true, true
+	for _, b := range raw {
+		if b != 0x00 {
+			allZero = false
+		}
+		if b != 0x40 {
+			allEBCDICSpace = false
+		}
+		if b != 0x20 {
+			allASCIISpace = false
+		}
+	}
+	return allZero || allEBCDICSpace || allASCIISpace
+}
+
+// DecodeFloatHFP decodes IBM System/360 hexadecimal floating point (used by
+// legacy COMP-1/COMP-2 when floating_point_format=IBM). Format: sign bit,
+// 7-bit excess-64 base-16 exponent, then a hex fraction (6 digits single / 14
+// double).
+func DecodeFloatHFP(raw []byte) (float64, error) {
+	// Validate the width before touching raw[0]: a zero-length cell must be an
+	// error, not a panic.
+	var frac uint64
+	var expOffset int
+	switch len(raw) {
+	case 4:
+		frac = uint64(binary.BigEndian.Uint32(raw)) & 0x00FFFFFF
+		expOffset = 70 // 64 bias + 6 hex fraction digits
+	case 8:
+		frac = binary.BigEndian.Uint64(raw) & 0x00FFFFFFFFFFFFFF
+		expOffset = 78 // 64 bias + 14 hex fraction digits
+	default:
+		return 0, fmt.Errorf("decode: unexpected HFP width %d (want 4 or 8)", len(raw))
+	}
+	sign := 1.0
+	if raw[0]&0x80 != 0 {
+		sign = -1.0
+	}
+	exp := int(raw[0] & 0x7F)
+	return sign * math.Ldexp(float64(frac), 4*(exp-expOffset)), nil
+}
+
+// DecodeFloat decodes a COMP-1 (4-byte) or COMP-2 (8-byte) field as IEEE-754
+// big-endian.
+//
+// NOTE: on legacy z/OS these usages may instead be IBM System/360 hexadecimal
+// floating point (HFP). This build assumes IEEE-754, which is what modern
+// compilers emit under FLOAT(IEEE). HFP support is a planned parameter.
+func DecodeFloat(raw []byte) (float64, error) {
+	switch len(raw) {
+	case 4:
+		return float64(math.Float32frombits(binary.BigEndian.Uint32(raw))), nil
+	case 8:
+		return math.Float64frombits(binary.BigEndian.Uint64(raw)), nil
+	default:
+		return 0, fmt.Errorf("decode: unexpected float width %d", len(raw))
+	}
+}
+
+// ParseEdited recovers a normalized numeric string from a COBOL report-edited
+// DISPLAY value (the field already holds the formatted text, e.g. "$**1,234.56",
+// "  123.45", "1234.56CR", "(1,234)"). It strips insertion/editing characters
+// ($ , * B / and spaces), resolves the sign — leading/trailing +/-, surrounding
+// parentheses, or trailing CR/DB — to a leading '-', and preserves the decimal
+// point. An all-blank (zero-suppressed) value yields "0".
+func ParseEdited(s string) string {
+	up := strings.ToUpper(s)
+	neg := strings.Contains(up, "CR") ||
+		strings.Contains(up, "DB") ||
+		strings.ContainsRune(s, '-') ||
+		(strings.ContainsRune(s, '(') && strings.ContainsRune(s, ')'))
+
+	var b strings.Builder
+	for _, r := range s {
+		if (r >= '0' && r <= '9') || r == '.' {
+			b.WriteRune(r)
+		}
+	}
+	out := b.String()
+	if out == "" || out == "." {
+		return "0"
+	}
+	if strings.HasPrefix(out, ".") {
+		out = "0" + out
+	}
+	allZero := true
+	for _, r := range out {
+		if r >= '1' && r <= '9' {
+			allZero = false
+			break
+		}
+	}
+	if neg && !allZero {
+		out = "-" + out
+	}
+	return out
+}
