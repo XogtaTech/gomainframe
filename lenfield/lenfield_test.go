@@ -3,8 +3,8 @@ package lenfield
 import (
 	"testing"
 
-	"github.com/XogtaTech/gomainframe/copybook"
-	"github.com/XogtaTech/gomainframe/encoding"
+	"github.com/xogtatech/gomainframe/copybook"
+	"github.com/xogtatech/gomainframe/encoding"
 )
 
 func build(t *testing.T, cpy, field string, lmap map[string]int) (int, func([]byte) (int, error)) {

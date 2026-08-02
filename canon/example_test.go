@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/XogtaTech/gomainframe/canon"
+	"github.com/xogtatech/gomainframe/canon"
 )
 
 // Decode a fixed-length EBCDIC extract with the copybook that describes it.

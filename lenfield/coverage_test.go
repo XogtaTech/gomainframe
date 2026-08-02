@@ -3,8 +3,8 @@ package lenfield
 import (
 	"testing"
 
-	"github.com/XogtaTech/gomainframe/copybook"
-	"github.com/XogtaTech/gomainframe/encoding"
+	"github.com/xogtatech/gomainframe/copybook"
+	"github.com/xogtatech/gomainframe/encoding"
 )
 
 // record_length_map keyed on a numeric field uses the field's integer value.

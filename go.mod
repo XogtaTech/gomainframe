@@ -1,4 +1,4 @@
-module github.com/XogtaTech/gomainframe
+module github.com/xogtatech/gomainframe
 
 go 1.22
 

@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/XogtaTech/gomainframe/copybook"
-	"github.com/XogtaTech/gomainframe/encoding"
+	"github.com/xogtatech/gomainframe/copybook"
+	"github.com/xogtatech/gomainframe/encoding"
 )
 
 // redefineTargets returns the set of (upper-cased) names that are redefined by

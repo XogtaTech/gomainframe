@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/XogtaTech/gomainframe/encoding"
+	"github.com/xogtatech/gomainframe/encoding"
 )
 
 func init() {

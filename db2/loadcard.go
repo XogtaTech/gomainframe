@@ -17,7 +17,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/XogtaTech/gomainframe/copybook"
+	"github.com/xogtatech/gomainframe/copybook"
 )
 
 var (

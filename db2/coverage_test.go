@@ -3,7 +3,7 @@ package db2
 import (
 	"testing"
 
-	"github.com/XogtaTech/gomainframe/copybook"
+	"github.com/xogtatech/gomainframe/copybook"
 )
 
 func TestEmptyClausesAndFieldList(t *testing.T) {

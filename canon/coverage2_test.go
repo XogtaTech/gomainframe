@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/XogtaTech/gomainframe/copybook"
-	"github.com/XogtaTech/gomainframe/encoding"
+	"github.com/xogtatech/gomainframe/copybook"
+	"github.com/xogtatech/gomainframe/encoding"
 )
 
 // A synthetic mixed SBCS/DBCS page, registered here so the canon package can

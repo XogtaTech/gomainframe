@@ -10,7 +10,7 @@ gomainframe does the hard part, which is turning mainframe bytes into correct
 values.
 
 ```go
-import "github.com/XogtaTech/gomainframe/canon"
+import "github.com/xogtatech/gomainframe/canon"
 
 rows, err := canon.DecodeFile(copybookText, ebcdicData, canon.Default())
 // rows is []map[string]any — CHAR→string, packed/zoned→int64/decimal-string,
@@ -37,7 +37,7 @@ identically.
 ## Install
 
 ```bash
-go get github.com/XogtaTech/gomainframe
+go get github.com/xogtatech/gomainframe
 ```
 
 Requires Go 1.22+.

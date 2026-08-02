@@ -6,9 +6,9 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/XogtaTech/gomainframe/copybook"
-	"github.com/XogtaTech/gomainframe/decode"
-	"github.com/XogtaTech/gomainframe/encoding"
+	"github.com/xogtatech/gomainframe/copybook"
+	"github.com/xogtatech/gomainframe/decode"
+	"github.com/xogtatech/gomainframe/encoding"
 )
 
 // decodeRecordDyn decodes a record with a per-record dynamic layout, resolving

@@ -3,7 +3,7 @@ package db2
 import (
 	"testing"
 
-	"github.com/XogtaTech/gomainframe/copybook"
+	"github.com/xogtatech/gomainframe/copybook"
 )
 
 func parse(t *testing.T, card string) *copybook.Node {

@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/XogtaTech/gomainframe/copybook"
-	"github.com/XogtaTech/gomainframe/decode"
-	"github.com/XogtaTech/gomainframe/encoding"
+	"github.com/xogtatech/gomainframe/copybook"
+	"github.com/xogtatech/gomainframe/decode"
+	"github.com/xogtatech/gomainframe/encoding"
 )
 
 // Build returns the header prefix size and a resolver that maps a record's

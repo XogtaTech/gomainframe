@@ -37,11 +37,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/XogtaTech/gomainframe/copybook"
-	"github.com/XogtaTech/gomainframe/decode"
-	"github.com/XogtaTech/gomainframe/encoding"
-	"github.com/XogtaTech/gomainframe/lenfield"
-	"github.com/XogtaTech/gomainframe/reader"
+	"github.com/xogtatech/gomainframe/copybook"
+	"github.com/xogtatech/gomainframe/decode"
+	"github.com/xogtatech/gomainframe/encoding"
+	"github.com/xogtatech/gomainframe/lenfield"
+	"github.com/xogtatech/gomainframe/reader"
 )
 
 // Options is a minimal subset of the full config (kept local so this package
