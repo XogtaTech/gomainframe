@@ -61,6 +61,31 @@ release.
 
 - `copybook/malformed_test.go` — regression fixtures for each rejection above.
 
+### Dependencies
+
+`golang.org/x/text` v0.19.0 → v0.22.0. The only direct dependency, and only
+`encoding/charmap` is imported.
+
+v0.22.0 rather than the current v0.40.0 because v0.23.0 raised the module's `go`
+directive to 1.23, and every release since requires more (v0.40.0 wants 1.25).
+Taking any of them would drop the Go 1.22 floor this module commits to, which
+`STABILITY.md` says "requires a minor release and release note" — not something
+a patch may do. v0.22.0 is the last release that still declares `go 1.18`.
+
+The data-compatibility rule was verified rather than assumed: the five code-page
+tables this module uses (`CodePage037`, `CodePage1047`, `CodePage1140`,
+`ISO8859_1`, `Windows1252`) were decoded and re-encoded across all 256 byte
+values under both versions and hash identically, so no decoded value can change.
+The conformance oracle passes unchanged.
+
+**Known issue, not fixed here.** `GO-2026-5970` (infinite loop on invalid input
+in `golang.org/x/text`) is present in every version below v0.39.0, including
+v0.22.0. It is not reachable from this module — `govulncheck` reports 0 affected
+symbols, because the defect is outside `encoding/charmap`. Fixing it means
+v0.39.0, which requires Go 1.25 and so drops three Go release families. That is a
+v1.1.0 decision, and it should be made deliberately rather than carried in on a
+patch.
+
 ### Notes
 
 No exported identifier was added, removed or changed. Copybooks that produced a
