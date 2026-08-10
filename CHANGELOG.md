@@ -4,7 +4,48 @@ This project follows the compatibility rules in `STABILITY.md`. Entries that
 reject input a previous release accepted are called out explicitly, with the
 reason and the change a caller needs to make.
 
-## v1.0.1 (unreleased)
+## v1.0.2
+
+A patch release, and a single fix: view selection could not work at all for the
+ordinary shape of a multi-view copybook. No feature, no API change, no new
+option. `go get -u` is the whole upgrade.
+
+### Correctness — the segment discriminator was only ever looked for at the top
+
+`SegmentField` was resolved among the direct children of the `01` alone. A
+record-type code is normally a level below that, inside the group of fields
+common to every view:
+
+    01  SUMMARY-REC.
+        02  COMMON-SUMMARY-REC.
+            05  COM-RECORD-TYPE-CODE  PIC X(03).
+        02  DHS-SUMMARY               PIC X(967).
+        02  TAS-SUMMARY REDEFINES DHS-SUMMARY. ...
+
+The field was not found, `readSegID` returned `""`, no entry in
+`RedefineSegmentIdMap` ever matched, and every redefine view was decoded over
+every record — so a text field in the live view was read as a zoned number by a
+view that was not live, and the file failed with `invalid zoned digit nibble`
+naming a field belonging to the wrong view. Selecting a view was impossible for
+this shape of copybook, which is the common one.
+
+The search now walks the whole record, breadth-first so the shallowest match
+wins. It does not descend into a redefine view (which view is live is what the
+discriminator decides) or an OCCURS table (a repeated field has one offset per
+element), so neither can supply a discriminator.
+
+Resolving a nested field also required fixing the offset it is read at:
+`Node.Offset` is relative to the parent item and equals the record offset only
+for a direct child of the `01`. The lookup now returns the record offset
+alongside the node. `RecordSelector.Field` is resolved the same way and may now
+name a nested field too; its "not a top-level field of any layout" error is
+correspondingly now "not a field of any layout".
+
+*Affected formats:* copybooks whose `segment_field` / `RecordSelector.Field` is
+not a direct child of the `01`. *Action:* none — configurations that worked
+before are unaffected, and ones that could not work now do.
+
+## v1.0.1
 
 A patch release. Everything here fixes a defect present in v1.0.0 — no feature,
 no API change, no new option. `go get -u` is the whole upgrade.

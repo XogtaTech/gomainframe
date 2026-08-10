@@ -346,8 +346,10 @@ func TestRecordSelectorFieldErrors(t *testing.T) {
 	opt.RecordSelector = &RecordSelector{
 		Field: "NOPE", Map: map[string]string{"01": "CLI-HEADER"},
 	}
+	// The selector field may now sit at any depth, so the error no longer says
+	// "top-level" — it says the name is nowhere in any layout.
 	if _, err := DecodeFile(multiRecCpy, multiRecData(), opt); err == nil ||
-		!strings.Contains(err.Error(), "not a top-level field") {
+		!strings.Contains(err.Error(), "not a field of any layout") {
 		t.Errorf("unknown field: got %v", err)
 	}
 

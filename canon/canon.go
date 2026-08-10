@@ -187,17 +187,17 @@ func (s *RecordSelector) resolve(byName map[string]*layoutCtx, order []*layoutCt
 	if s.Field != "" {
 		found := false
 		for _, ctx := range order {
-			n := findChildC(ctx.root, s.Field)
+			n, at := findFieldC(ctx.root, s.Field)
 			if n == nil {
 				continue
 			}
-			if found && (n.Offset != off || n.ElemLen != length) {
+			if found && (at != off || n.ElemLen != length) {
 				return nil, fmt.Errorf("canon: record_selector field %q sits at different positions in different layouts; use offset/length instead", s.Field)
 			}
-			off, length, found = n.Offset, n.ElemLen, true
+			off, length, found = at, n.ElemLen, true
 		}
 		if !found {
-			return nil, fmt.Errorf("canon: record_selector field %q is not a top-level field of any layout", s.Field)
+			return nil, fmt.Errorf("canon: record_selector field %q is not a field of any layout", s.Field)
 		}
 	}
 	if length <= 0 {
