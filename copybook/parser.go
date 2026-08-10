@@ -92,7 +92,28 @@ func ParseAllWithFormat(text string, format SourceFormat) ([]*Node, error) {
 	if len(roots) == 0 {
 		return nil, fmt.Errorf("copybook: no 01-level record found")
 	}
+	// A record must be declared at 01 (or 77 for a standalone elementary item).
+	// A copybook that starts at 05 is a fragment meant to be COPYed inside an 01
+	// in the program; standing alone it has no record boundary. Returning its
+	// top-level entries as separate records made each field look like a record of
+	// its own, so a caller taking roots[0] silently decoded the first field and
+	// dropped the rest.
+	for _, r := range roots {
+		if r.Level != 1 && r.Level != 77 {
+			return nil, fmt.Errorf(
+				"copybook: no 01-level record found: this copybook begins at level %02d (%q) and declares %d top-level %s. "+
+					"It looks like a fragment intended to be COPYed inside an 01 — wrap it in an 01 record before parsing",
+				r.Level, r.Name, len(roots), plural(len(roots), "entry", "entries"))
+		}
+	}
 	return roots, nil
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 // Select returns the named record from a multi-record copybook. Matching is
@@ -265,6 +286,21 @@ func parseEntry(toks []string) (n *Node, skip bool, err error) {
 	}
 	level, err := strconv.Atoi(toks[0])
 	if err != nil {
+		// COPY and EXEC SQL INCLUDE pull in text this parser never sees. Skipping
+		// them would leave the included fields out of the layout and shift every
+		// following offset, so they are refused rather than ignored.
+		switch strings.ToUpper(toks[0]) {
+		case "COPY":
+			return nil, false, fmt.Errorf(
+				"copybook: nested COPY statement %v is not resolved: gomainframe parses one copybook text and cannot read the copy library. "+
+					"Expand the COPY first (the compiler listing or your library manager will do it) and parse the expanded text", toks)
+		case "EXEC":
+			if len(toks) > 1 && strings.ToUpper(toks[1]) == "SQL" {
+				return nil, false, fmt.Errorf(
+					"copybook: EXEC SQL INCLUDE %v is not resolved: gomainframe parses one copybook text and cannot read the DB2 DCLGEN library. "+
+						"Expand the INCLUDE first and parse the expanded text", toks)
+			}
+		}
 		return nil, false, fmt.Errorf("copybook: expected level number, got %q", toks[0])
 	}
 	if !validLevel(level) {
@@ -324,6 +360,19 @@ func parseEntry(toks []string) (n *Node, skip bool, err error) {
 		case "VALUE":
 			i = len(toks) // literals may span tokens; nothing storage-relevant.
 		default:
+			// A leftover token that opens with '(' is a repeat count that got
+			// separated from its PICTURE symbol, i.e. "PIC X (05)". A COBOL
+			// PICTURE character-string may not contain spaces, so the compiler
+			// rejects this. Skipping the token instead sized the item from the
+			// bare symbol — "PIC X (05)" became one byte, not five — and every
+			// following field in the record silently shifted. Nothing else in a
+			// data-description entry begins with '(', so this cannot fire on a
+			// clause we simply do not model.
+			if strings.HasPrefix(toks[i], "(") {
+				return nil, false, fmt.Errorf(
+					"copybook: unexpected %q in %v: a PICTURE character-string may not contain spaces (write %q, not %q)",
+					toks[i], toks, "PIC X(5)", "PIC X (5)")
+			}
 			i++
 		}
 	}
