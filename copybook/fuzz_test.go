@@ -16,6 +16,9 @@ func FuzzParse(f *testing.F) {
 		"",
 		"01",
 		"88 CONDITION VALUE 1.",
+		"01 R REDEFINES OTHER. 88 FLAG VALUE 'Y'.",
+		"66 JUNK RENAMES A THRU B. 77 SOLO PIC 99.",
+		"01 BROKEN. 05 X PIC (unclosed",
 	}
 	for _, s := range seeds {
 		f.Add(s)
