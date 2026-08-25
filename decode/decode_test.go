@@ -208,3 +208,20 @@ func TestParseEdited(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodePackedInvalidSignNibble(t *testing.T) {
+	// A digit in the sign position means the record is mis-framed. Decoding it
+	// as positive produced plausible numbers from garbage — the failure an
+	// offset shift must produce is an error, not a value.
+	for _, sign := range []byte{0x00, 0x01, 0x05, 0x09} {
+		raw := b(0x12, 0x34, 0x50|sign)
+		if v, err := DecodePacked(raw, true); err == nil {
+			t.Errorf("sign nibble 0x%X accepted as %d", sign, v)
+		}
+	}
+	// Unsigned decoding ignores the trailing nibble entirely; that contract
+	// does not change.
+	if _, err := DecodePacked(b(0x12, 0x34, 0x59), false); err != nil {
+		t.Errorf("unsigned decode must ignore the last nibble: %v", err)
+	}
+}

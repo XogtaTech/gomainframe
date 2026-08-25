@@ -240,9 +240,18 @@ func DecodePacked(raw []byte, signed bool) (*big.Int, error) {
 		v.Add(v, big.NewInt(int64(nib)))
 	}
 	if signed {
-		sign := raw[len(raw)-1] & 0x0F
-		if sign == 0x0D || sign == 0x0B {
+		// The sign nibble must be one of the six overpunch codes. A digit
+		// (0x0-0x9) in the sign position means the record is mis-framed — an
+		// offset shift or a wrong record length — and decoding it as positive
+		// would hand the pipeline plausible numbers instead of an error, which
+		// is the worst kind of wrong: undetectable downstream. A/E/F are
+		// positive, B/D negative, per COBOL.
+		switch sign := raw[len(raw)-1] & 0x0F; sign {
+		case 0xA, 0xC, 0xE, 0xF:
+		case 0xB, 0xD:
 			v.Neg(v)
+		default:
+			return nil, fmt.Errorf("decode: invalid packed sign nibble 0x%X", sign)
 		}
 	}
 	return v, nil
