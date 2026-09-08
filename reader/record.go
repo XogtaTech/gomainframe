@@ -323,6 +323,18 @@ func (rr *RecordReader) readRDWSegment(inBlock bool) ([]byte, byte, error) {
 	if err := rr.checkAllocLen(n); err != nil {
 		return nil, 0, err
 	}
+	// A segment cannot be longer than the block that contains it. Without
+	// this, a corrupt or misread RDW claiming more bytes than the block holds
+	// was simply read: the reader consumed the next block's BDW and the
+	// records behind it as though they were this record's payload, and the
+	// block counter went negative. The output was a record built from parts of
+	// two blocks, with nothing to say so — which is worse than a short read,
+	// because it looks like data.
+	if inBlock && 4+n > rr.blockRemaining {
+		return nil, 0, fmt.Errorf(
+			"reader: RDW claims a %d-byte payload but only %d bytes remain in the block",
+			n, rr.blockRemaining-4)
+	}
 	buf := make([]byte, n)
 	if _, err := io.ReadFull(rr.r, buf); err != nil {
 		if inBlock {
@@ -359,6 +371,16 @@ func (rr *RecordReader) joinSegments(first []byte, flag byte, inBlock bool) ([]b
 		}
 		if err != nil {
 			return nil, err
+		}
+		// Only a middle or a last segment may continue a record. A "first"
+		// here is the start of a different record and a "complete" is a whole
+		// one, and appending either produced a single record made of two —
+		// silently, since the loop simply ended on a complete segment after
+		// swallowing it.
+		if f != segMiddle && f != segLast {
+			return nil, fmt.Errorf(
+				"reader: segment control %#02x cannot continue a spanned record "+
+					"(%d bytes so far); expected a middle or last segment", f, len(out))
 		}
 		if err := rr.checkAllocLen(len(out) + len(next)); err != nil {
 			return nil, err
