@@ -307,6 +307,21 @@ func (rr *RecordReader) readRDWSegment(inBlock bool) ([]byte, byte, error) {
 	var rdw [4]byte
 	_, err := io.ReadFull(rr.r, rdw[:])
 	if err == io.EOF {
+		// Inside a block, the input running out is not the end of the file:
+		// the BDW said how many bytes this block holds, and they are not
+		// there. A transfer cut short after a block header would otherwise
+		// read as a complete unload — plain EOF is what a caller takes for
+		// "that was all of it".
+		//
+		// The same truncation one field later already reported
+		// ErrUnexpectedEOF, from io.ReadFull's own partial read, so the two
+		// halves of one failure were reported two different ways depending on
+		// where the input happened to stop.
+		if inBlock && rr.blockRemaining > 0 {
+			return nil, 0, fmt.Errorf(
+				"reader: block ends %d bytes early: the BDW promised them and the input stopped: %w",
+				rr.blockRemaining, io.ErrUnexpectedEOF)
+		}
 		return nil, 0, io.EOF
 	}
 	if err != nil {
