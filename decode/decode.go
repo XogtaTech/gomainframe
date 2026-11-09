@@ -50,6 +50,27 @@ func DecodeZonedStrict(raw []byte, signed, signLeading, strict bool) (*big.Int, 
 	if signLeading {
 		signIdx = 0
 	}
+	// int64 while the digits fit, as in DecodePacked: one byte is one digit
+	// here, so a field of 18 bytes or fewer cannot overflow.
+	if len(raw) <= 18 {
+		var acc int64
+		for i, b := range raw {
+			if d := b & 0x0F; d > 9 {
+				return nil, fmt.Errorf("decode: invalid zoned digit nibble 0x%X at byte %d", d, i)
+			}
+			if strict && i != signIdx {
+				if hi := (b >> 4) & 0x0F; hi != 0x0F {
+					return nil, fmt.Errorf("decode: invalid zone nibble 0x%X at byte %d (want 0xF)", hi, i)
+				}
+			}
+			acc = acc*10 + int64(b&0x0F)
+		}
+		if signed && isNegativeZone(signByte(raw, signLeading)) {
+			acc = -acc
+		}
+		return big.NewInt(acc), nil
+	}
+
 	v := new(big.Int)
 	ten := big.NewInt(10)
 	for i, b := range raw {
@@ -222,9 +243,47 @@ func DecodePacked(raw []byte, signed bool) (*big.Int, error) {
 	if len(raw) == 0 {
 		return nil, errors.New("decode: empty packed field")
 	}
+	nibbles := len(raw) * 2
+	digits := nibbles - 1 // every nibble except the trailing sign
+
+	// An int64 accumulator for anything that fits in one, which is every
+	// COMP-3 field of 18 digits or fewer — in practice almost all of them.
+	//
+	// The general path below costs two big.Int operations and an allocation
+	// *per digit*: v.Mul(v, ten) then v.Add(v, big.NewInt(nib)). A nine-digit
+	// amount is eighteen of those, for every value in every row, and a CPU
+	// profile of a 2M-row unload found math/big arithmetic inside the Parquet
+	// writer's hottest path. Eighteen digits is the most that always fits:
+	// int64 holds 9,223,372,036,854,775,807, which is nineteen.
+	if digits <= 18 {
+		var acc int64
+		for i := 0; i < digits; i++ {
+			b := raw[i/2]
+			var nib byte
+			if i%2 == 0 {
+				nib = (b >> 4) & 0x0F
+			} else {
+				nib = b & 0x0F
+			}
+			if nib > 9 {
+				return nil, fmt.Errorf("decode: invalid packed nibble 0x%X", nib)
+			}
+			acc = acc*10 + int64(nib)
+		}
+		if signed {
+			switch sign := raw[len(raw)-1] & 0x0F; sign {
+			case 0xA, 0xC, 0xE, 0xF:
+			case 0xB, 0xD:
+				acc = -acc
+			default:
+				return nil, fmt.Errorf("decode: invalid packed sign nibble 0x%X", sign)
+			}
+		}
+		return big.NewInt(acc), nil
+	}
+
 	v := new(big.Int)
 	ten := big.NewInt(10)
-	nibbles := len(raw) * 2
 	for i := 0; i < nibbles-1; i++ { // every nibble except the trailing sign
 		b := raw[i/2]
 		var nib byte
@@ -267,6 +326,25 @@ func DecodePackedUnsigned(raw []byte) (*big.Int, error) {
 	if len(raw) == 0 {
 		return nil, errors.New("decode: empty packed field")
 	}
+	// int64 while the digits fit; two digits per byte, so 9 bytes is 18 digits.
+	if len(raw)*2 <= 18 {
+		var acc int64
+		for i := 0; i < len(raw)*2; i++ {
+			b := raw[i/2]
+			var nib byte
+			if i%2 == 0 {
+				nib = (b >> 4) & 0x0F
+			} else {
+				nib = b & 0x0F
+			}
+			if nib > 9 {
+				return nil, fmt.Errorf("decode: invalid packed nibble 0x%X", nib)
+			}
+			acc = acc*10 + int64(nib)
+		}
+		return big.NewInt(acc), nil
+	}
+
 	v := new(big.Int)
 	ten := big.NewInt(10)
 	for i := 0; i < len(raw)*2; i++ {
