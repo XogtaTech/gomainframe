@@ -4,6 +4,81 @@ This project follows the compatibility rules in `STABILITY.md`. Entries that
 reject input a previous release accepted are called out explicitly, with the
 reason and the change a caller needs to make.
 
+## v1.1.0
+
+A minor release, because it raises the Go floor: **v1.1.0 requires Go 1.26.8**
+(v1.0.x required 1.22). `STABILITY.md` says dropping a toolchain takes a minor
+release and a note; this is both. Callers on Go 1.22 through 1.26.7 stay on
+v1.0.3. No exported identifier was added, removed or changed.
+
+### Dependencies — the known issue in v1.0.2 is fixed
+
+`golang.org/x/text` v0.22.0 → v0.44.0. v1.0.2 held it at v0.22.0 to keep the Go
+1.22 floor and carried `GO-2026-5970` (in every x/text below v0.39.0) as a known
+issue it could not reach; with the floor raised the fix can be taken, and
+`govulncheck` now reports no vulnerabilities at all. The data-compatibility
+rule was verified, not assumed: `CodePage037`, `CodePage1047`, `CodePage1140`,
+`ISO8859_1` and `Windows1252` decoded and re-encoded across all 256 byte values
+hash identically under both versions, so no decoded value can change.
+
+### Correctness — framing that produced a record which looked like data
+
+These reject or re-report input the previous release accepted, and only input
+that was malformed. Affected formats: variable-blocked (BDW/RDW) and spanned
+records read through `reader`. Fixed-length and unblocked input is unaffected.
+
+- **A segment longer than its block is an error.** An RDW claiming more bytes
+  than its block holds was read anyway: the reader consumed the next block's
+  BDW and records as this record's payload, so one record was assembled from
+  two blocks. The error names the two lengths that disagree.
+- **Only a middle or last segment may continue a spanned record.** A "first"
+  or "complete" segment arriving mid-record was appended to it, merging two
+  logical records into one. It is now refused.
+- **A block that ends early is truncation, not end of file.** A BDW promising
+  more bytes than the input holds returned plain `io.EOF`, which every caller
+  reads as a clean end; the same truncation one field later returned
+  `io.ErrUnexpectedEOF`. Both now return `io.ErrUnexpectedEOF`. **Caller
+  change:** code that treated `io.EOF` from such a file as success now sees an
+  error, which is what a transfer cut short in the middle of a block is.
+
+Regression tests: `reader/truncation_test.go` and the framing cases in
+`reader/`. `FuzzFraming` now carries a reference parser as an oracle and found
+both framing bugs from scratch (in 0.15 s and 0.33 s) with the fixes reverted.
+
+### Performance
+
+`DecodePacked` and `DecodeZonedStrict` accumulate fields of 18 digits or fewer
+(almost every COMP-3 and zoned field) in an `int64` and build one `big.Int` at
+the end, instead of two `big.Int` operations and an allocation per digit. In
+artio-ingest's mainframe unload this made the decoder 6.8 times faster. Values
+are unchanged: the fast path is checked against the reference algorithm on
+random inputs, including every sign nibble and the invalid ones.
+
+### Project
+
+`SECURITY.md`, a CI gate (`ci/check.sh`) that runs vet, tests, race and the
+fuzz seed corpora without modifying the tree, and the release documents now
+name the module's one dependency.
+
+## v1.0.3
+
+A patch release with one correction that rejects input v1.0.2 accepted.
+
+### Correctness — a digit in the sign position is a framing error
+
+`DecodePacked` treated any trailing nibble other than B or D as positive, so a
+mis-framed record (an offset shift, a wrong record length) decoded into
+plausible values and the pipeline carried on. A digit (0-9) in the sign
+position is now an error; A, C, E and F stay positive, B and D negative.
+Unsigned packed decoding still ignores the nibble. Affected format: signed
+packed decimal (COMP-3). Regression cases are in `decode/decode_test.go`.
+
+### Tests
+
+The copybook parser is fuzzed (`FuzzParse`): arbitrary input yields a tree or
+an error, never a panic, and successful parses are pushed through layout as
+callers do.
+
 ## v1.0.2
 
 A patch release, and a single fix: view selection could not work at all for the

@@ -24,7 +24,7 @@ The following remain part of the v1 contract:
 
 ## Supported Go versions
 
-v1 requires Go 1.22 or newer. Support follows the two most recent stable Go release families where practical; dropping an older toolchain requires a minor release and release note.
+v1.1.0 requires Go 1.26.8 or newer (v1.0.x required Go 1.22). Support follows the two most recent stable Go release families where practical; dropping an older toolchain requires a minor release and release note.
 
 ## Security and correctness
 

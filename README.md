@@ -40,7 +40,7 @@ identically.
 go get github.com/xogtatech/gomainframe
 ```
 
-Requires Go 1.22+.
+Requires Go 1.26.8+ (v1.1.0 and later; v1.0.x supports Go 1.22+).
 
 ## Why it exists
 
