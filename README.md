@@ -64,6 +64,15 @@ the missing decode layer: correct, dependency-light, and composable.
 - **Numeric formats**: zoned decimal (with overpunch), packed decimal (COMP-3,
   COMP-3U), binary (big- and little-endian), IEEE-754 **and** IBM hexadecimal
   floating point, and **DECFLOAT** (IEEE 754-2008 decimal64/128, DPD).
+- **Strict sign checking** (`Options.StrictOverpunch`): rejects an overpunched
+  sign on an unsigned DISPLAY field and a zone that is not a digit zone,
+  instead of decoding them leniently. The digit zone depends on the file's
+  code page: `0xF` (`0xF0`-`0xF9`) for EBCDIC, `0x3` (`'0'`-`'9'`) for ASCII,
+  latin1 and windows-1252. In an ASCII file a signed field's sign byte may be
+  a digit (positive) or the positive overpunch `'A'`-`'I'` (+1 to +9); the
+  negative overpunches (`'}'`, `'J'`-`'R'`, Micro Focus `'p'`-`'y'`) are
+  rejected, because the lenient decode does not read them as negative. The
+  primitive is `decode.DecodeZonedCharset`.
 - **EBCDIC code pages**: cp037, the Latin-1 national family and euro variants,
   cp1047 — all compiled in. Mixed SBCS/DBCS (SI/SO) host pages for
   Japanese/Korean/Chinese are supported by the decode engine, but their

@@ -30,11 +30,12 @@ fixtures:
 	python3 tools/gen_fixtures.py
 	python3 tools/gen_db2_fixtures.py
 
-## fuzz: the three untrusted-input surfaces (one at a time; FUZZTIME=30s make fuzz)
+## fuzz: the untrusted-input surfaces (one at a time; FUZZTIME=30s make fuzz)
 FUZZTIME ?= 30s
 fuzz:
 	go test ./copybook -run x -fuzz FuzzParse    -fuzztime $(FUZZTIME)
 	go test ./decode   -run x -fuzz FuzzDecoders -fuzztime $(FUZZTIME)
+	go test ./decode   -run x -fuzz FuzzZonedCharset -fuzztime $(FUZZTIME)
 	go test ./reader   -run x -fuzz FuzzFraming  -fuzztime $(FUZZTIME)
 
 ## help: list the available targets

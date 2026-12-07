@@ -634,3 +634,89 @@ func TestMultipleLayoutsFailLoudly(t *testing.T) {
 		t.Errorf("a single-layout copybook must decode without a record name: %v", err)
 	}
 }
+
+// strict_sign_overpunch on an ASCII file checks ASCII digits ('0'-'9', zone
+// 0x3), not EBCDIC ones, and never changes a value the lenient decode gives.
+func TestStrictOverpunchASCII(t *testing.T) {
+	for _, cp := range []string{"ascii", "latin1", "windows-1252"} {
+		cpy := "01 R.\n 05 U PIC 9(3).\n 05 S PIC S9(3).\n 05 L PIC S9(3) SIGN IS LEADING.\n"
+		opt := Default()
+		opt.CodePage = cp
+		opt.StrictOverpunch = true
+		accept := map[string][3]int64{
+			"123456789": {123, 456, 789},
+			"00712AI00": {7, 121, 900},
+			"999999999": {999, 999, 999},
+		}
+		for data, want := range accept {
+			got, err := DecodeFile(cpy, []byte(data), opt)
+			if err != nil {
+				t.Fatalf("%s strict %q: %v", cp, data, err)
+			}
+			for i, f := range []string{"u", "s", "l"} {
+				if got[0][f] != want[i] {
+					t.Errorf("%s strict %q: %s = %v, want %d", cp, data, f, got[0][f], want[i])
+				}
+			}
+			lenient := opt
+			lenient.StrictOverpunch = false
+			lv, err := DecodeFile(cpy, []byte(data), lenient)
+			if err != nil || !reflect.DeepEqual(lv, got) {
+				t.Errorf("%s %q: strict %v, lenient %v, %v", cp, data, got, lv, err)
+			}
+		}
+		for _, data := range []string{
+			"12A456789", // overpunch on an unsigned field
+			"1 3456789", // space in a digit position
+			"12345}789", // negative overpunch: lenient cannot decode it
+			"12345R789", // lenient would read +452
+			"12345p789", // Micro Focus -0: lenient would read +450
+			"123456J89", // leading negative overpunch
+			"1234A6789", // overpunch off the sign position
+		} {
+			if _, err := DecodeFile(cpy, []byte(data), opt); err == nil {
+				t.Errorf("%s strict accepted %q", cp, data)
+			}
+		}
+	}
+	// The same ASCII bytes under an EBCDIC page are still rejected by strict:
+	// the zone is 0x3, not 0xF.
+	opt := Default()
+	opt.StrictOverpunch = true
+	if _, err := DecodeFile("01 R.\n 05 U PIC 9(3).\n", []byte("123"), opt); err == nil {
+		t.Error("cp037 strict accepted ASCII digits")
+	}
+}
+
+// SIGN SEPARATE is decoded the same with and without strict_sign_overpunch, in
+// an EBCDIC file and an ASCII one: the option governs overpunched signs only.
+// (The separate sign byte is read as EBCDIC '+' 0x4E / '-' 0x60, so an ASCII
+// file's '+'/'-' is rejected by both.)
+func TestStrictOverpunchSignSeparate(t *testing.T) {
+	cpy := "01 R.\n 05 A PIC S9(2) SIGN IS LEADING SEPARATE.\n 05 B PIC S9(2) SIGN IS TRAILING SEPARATE.\n"
+	for _, c := range []struct {
+		cp   string
+		data []byte
+		ok   bool
+	}{
+		{"cp037", []byte{0x60, 0xF1, 0xF2, 0xF3, 0xF4, 0x4E}, true},
+		{"cp037", []byte{0x4E, 0xF1, 0xF2, 0xF3, 0xF4, 0x60}, true},
+		{"ascii", []byte("-1234+"), false},
+	} {
+		var res [2][]map[string]any
+		var errs [2]error
+		for i, strict := range []bool{false, true} {
+			opt := Default()
+			opt.CodePage = c.cp
+			opt.StrictOverpunch = strict
+			res[i], errs[i] = DecodeFile(cpy, c.data, opt)
+		}
+		if (errs[0] == nil) != c.ok || (errs[1] == nil) != c.ok {
+			t.Errorf("%s % X: lenient err %v, strict err %v, want ok=%v", c.cp, c.data, errs[0], errs[1], c.ok)
+			continue
+		}
+		if c.ok && !reflect.DeepEqual(res[0], res[1]) {
+			t.Errorf("%s % X: lenient %v, strict %v", c.cp, c.data, res[0], res[1])
+		}
+	}
+}

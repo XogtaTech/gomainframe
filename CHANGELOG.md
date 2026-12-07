@@ -4,6 +4,43 @@ This project follows the compatibility rules in `STABILITY.md`. Entries that
 reject input a previous release accepted are called out explicitly, with the
 reason and the change a caller needs to make.
 
+## Unreleased
+
+### Correctness — strict sign checking on ASCII files
+
+`Options.StrictOverpunch` (`strict_sign_overpunch`) checked every file as
+EBCDIC: it required a `0xF` zone on each digit byte, and ASCII digits
+(`0x30`-`0x39`) have zone `0x3`, so with an ASCII, latin1 or windows-1252 code
+page it rejected every unsigned DISPLAY numeric. It now checks ASCII-family
+files against ASCII rules:
+
+- every digit position, and the sign position of an unsigned field, must be
+  `'0'`-`'9'`;
+- a signed field's sign position (last byte, or first with `SIGN LEADING`) may
+  be `'0'`-`'9'` (positive) or the positive overpunch `'A'`-`'I'` (+1 to +9);
+- everything else is rejected, including the negative and zero overpunches
+  `'{'`, `'}'`, `'J'`-`'R'` and Micro Focus `'p'`-`'y'`. The lenient decode reads
+  the sign from an EBCDIC zone, so it rejects `'{'`, `'}'` and `'J'`-`'O'` and
+  reads `'P'`-`'R'` and `'p'`-`'y'` as positive; strict refuses those bytes
+  rather than return a value with the wrong sign.
+
+Strict accepts only bytes the lenient decode also accepts, and decodes them to
+the same value. This **accepts input the previous release rejected** — only
+with `StrictOverpunch` set and an ASCII-family code page. EBCDIC files, and
+every decode without `StrictOverpunch`, are unchanged. `SIGN SEPARATE` fields
+are unchanged under either code page: strict does not apply to them, and the
+separate sign byte is read as EBCDIC `'+'` (`0x4E`) / `'-'` (`0x60`).
+
+### Added
+
+- `decode.Charset` (`decode.EBCDIC`, `decode.ASCII`) and
+  `decode.DecodeZonedCharset(raw, signed, signLeading, strict, cs)`. With
+  `EBCDIC`, or without strict, it is exactly `DecodeZonedStrict`.
+  `DecodeZoned` and `DecodeZonedStrict` are unchanged.
+- `(*encoding.Decoder).IsASCII`, which reports an ASCII-family code page.
+- `FuzzZonedCharset`: strict ASCII accepts a subset of the lenient decode and
+  never a different value; EBCDIC is `DecodeZonedStrict`.
+
 ## v1.1.0
 
 A minor release, because it raises the Go floor: **v1.1.0 requires Go 1.26.8**

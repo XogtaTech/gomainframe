@@ -53,7 +53,14 @@ func Register(name string, table [256]rune) {
 type Decoder struct {
 	decodeByte func(byte) rune
 	policy     TrimPolicy
+	ascii      bool // an ASCII-family page: digits are 0x30-0x39, not 0xF0-0xF9
 }
+
+// IsASCII reports whether d decodes an ASCII-family code page (ascii,
+// us-ascii, latin1/ISO-8859-1, windows-1252) rather than an EBCDIC one. A
+// caller checking zoned-decimal bytes strictly needs it: the digit zone is
+// 0x3 in these pages and 0xF in EBCDIC. A nil Decoder is not ASCII.
+func (d *Decoder) IsASCII() bool { return d != nil && d.ascii }
 
 // NewDecoder returns a Decoder for the named code page. trimRight=true maps to
 // TrimRight, false to TrimNone (kept for existing callers).
@@ -96,11 +103,11 @@ func buildCP500() *[256]rune {
 func NewDecoderWithPolicy(codePage string, policy TrimPolicy) (*Decoder, error) {
 	switch strings.ToLower(strings.TrimSpace(codePage)) {
 	case "ascii", "us-ascii":
-		return &Decoder{decodeByte: func(b byte) rune { return rune(b) }, policy: policy}, nil
+		return &Decoder{decodeByte: func(b byte) rune { return rune(b) }, policy: policy, ascii: true}, nil
 	case "latin1", "iso-8859-1", "iso8859-1":
-		return &Decoder{decodeByte: charmap.ISO8859_1.DecodeByte, policy: policy}, nil
+		return &Decoder{decodeByte: charmap.ISO8859_1.DecodeByte, policy: policy, ascii: true}, nil
 	case "windows-1252", "cp1252", "1252":
-		return &Decoder{decodeByte: charmap.Windows1252.DecodeByte, policy: policy}, nil
+		return &Decoder{decodeByte: charmap.Windows1252.DecodeByte, policy: policy, ascii: true}, nil
 	case "cp500", "ibm500", "500":
 		return &Decoder{decodeByte: func(b byte) rune { return cp500[b] }, policy: policy}, nil
 	case "cp1148", "ibm1148", "1148":
