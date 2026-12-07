@@ -41,8 +41,9 @@ const (
 var customPages = map[string]*[256]rune{}
 
 // Register adds a custom code page as a full 256-entry byte→rune table. It lets
-// callers support EBCDIC pages beyond the built-in set (cp037/500/1047/1140)
-// without a JVM-style class (built-in: cp037, cp1047, cp1140).
+// callers support EBCDIC pages beyond the built-in set (cp037, cp1047, the
+// Latin-1 national pages cp273/277/278/280/284/285/297/500/871 and their euro
+// variants cp1140-cp1149) without a JVM-style class.
 func Register(name string, table [256]rune) {
 	t := table
 	customPages[strings.ToLower(strings.TrimSpace(name))] = &t

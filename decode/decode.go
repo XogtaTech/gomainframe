@@ -446,9 +446,10 @@ func DecodeFloatHFP(raw []byte) (float64, error) {
 // DecodeFloat decodes a COMP-1 (4-byte) or COMP-2 (8-byte) field as IEEE-754
 // big-endian.
 //
-// NOTE: on legacy z/OS these usages may instead be IBM System/360 hexadecimal
-// floating point (HFP). This build assumes IEEE-754, which is what modern
-// compilers emit under FLOAT(IEEE). HFP support is a planned parameter.
+// IEEE-754 is what modern compilers emit under FLOAT(IEEE). Legacy z/OS data
+// may instead hold IBM System/360 hexadecimal floating point (HFP); decode that
+// with DecodeFloatHFP, which canon selects when floating_point_format=IBM
+// (canon.Options.FloatIBM).
 func DecodeFloat(raw []byte) (float64, error) {
 	switch len(raw) {
 	case 4:
