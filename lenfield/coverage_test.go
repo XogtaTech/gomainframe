@@ -73,3 +73,40 @@ func zonedDigits(s string) []byte {
 
 var _ = copybook.Display
 var _ = encoding.TrimRight
+
+// In an ASCII-family file a length field is read with the ASCII sign bytes: a
+// SIGN SEPARATE '+' (0x2B), and a map key from the ASCII overpunch table.
+func TestASCIILengthFields(t *testing.T) {
+	parse := func(cpy string) *copybook.Node {
+		root, err := copybook.Parse(cpy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := copybook.Layout(root); err != nil {
+			t.Fatal(err)
+		}
+		return root
+	}
+	dec, err := encoding.NewDecoder("ascii", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := parse("01 R.\n 05 LEN PIC 9(3) SIGN IS LEADING SEPARATE.\n 05 BODY PIC X(50).\n")
+	_, resolve, err := Build(root, "LEN", nil, dec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := resolve([]byte("+042")); err != nil || got != 42 {
+		t.Errorf("ASCII +042 -> %d, %v; want 42", got, err)
+	}
+	root = parse("01 R.\n 05 KIND PIC S9(2).\n 05 BODY PIC X(50).\n")
+	_, resolve, err = Build(root, "KIND", map[string]int{"-19": 20, "19": 30}, dec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for in, want := range map[string]int{"1R": 20, "1y": 20, "1I": 30, "19": 30} {
+		if got, err := resolve([]byte(in)); err != nil || got != want {
+			t.Errorf("ASCII key %q -> %d, %v; want %d", in, got, err, want)
+		}
+	}
+}

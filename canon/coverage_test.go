@@ -409,3 +409,22 @@ func TestNestChildrenOrphan(t *testing.T) {
 		t.Errorf("the orphan child should be emitted first, got %v", rows[0]["seg"])
 	}
 }
+
+// An ODO counter in an ASCII file is read with the ASCII sign conventions: a
+// SIGN SEPARATE '+' and an overpunched negative are both what they say.
+func TestODOCounterASCII(t *testing.T) {
+	opt := Default()
+	opt.CodePage = "ascii"
+	opt.RecordLength = 7
+	cpy := "01 R.\n 05 CNT PIC S9(2) SIGN IS LEADING SEPARATE.\n 05 T OCCURS 1 TO 4 DEPENDING ON CNT PIC X.\n"
+	row := decodeOne(t, cpy, []byte("+02ABCD"), opt)
+	if want := []any{"A", "B"}; !reflect.DeepEqual(row["t"], want) {
+		t.Errorf("ASCII separate counter: t = %v, want %v", row["t"], want)
+	}
+	opt.RecordLength = 6
+	cpy = "01 R.\n 05 CNT PIC S9(2).\n 05 T OCCURS 1 TO 4 DEPENDING ON CNT PIC X.\n"
+	if _, err := DecodeFile(cpy, []byte("0KABCD"), opt); err == nil ||
+		!strings.Contains(err.Error(), "negative ODO count") {
+		t.Errorf("ASCII 'K' (-2) counter: got %v", err)
+	}
+}

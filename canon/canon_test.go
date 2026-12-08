@@ -665,13 +665,35 @@ func TestStrictOverpunchASCII(t *testing.T) {
 				t.Errorf("%s %q: strict %v, lenient %v, %v", cp, data, got, lv, err)
 			}
 		}
+		// The whole ASCII overpunch table, strict and lenient alike.
+		for data, want := range map[string][3]int64{
+			"12345}789": {123, -450, 789},
+			"12345R789": {123, -459, 789},
+			"12345p789": {123, -450, 789},
+			"12345y789": {123, -459, 789},
+			"12345{789": {123, 450, 789},
+			"123456J89": {123, 456, -189},
+			"123456}89": {123, 456, -89},
+			"123456p89": {123, 456, -89},
+		} {
+			for _, strict := range []bool{false, true} {
+				o := opt
+				o.StrictOverpunch = strict
+				got, err := DecodeFile(cpy, []byte(data), o)
+				if err != nil {
+					t.Fatalf("%s strict=%v %q: %v", cp, strict, data, err)
+				}
+				for i, f := range []string{"u", "s", "l"} {
+					if got[0][f] != want[i] {
+						t.Errorf("%s strict=%v %q: %s = %v, want %d", cp, strict, data, f, got[0][f], want[i])
+					}
+				}
+			}
+		}
 		for _, data := range []string{
 			"12A456789", // overpunch on an unsigned field
 			"1 3456789", // space in a digit position
-			"12345}789", // negative overpunch: lenient cannot decode it
-			"12345R789", // lenient would read +452
-			"12345p789", // Micro Focus -0: lenient would read +450
-			"123456J89", // leading negative overpunch
+			"12345S789", // past 'R': not a sign
 			"1234A6789", // overpunch off the sign position
 		} {
 			if _, err := DecodeFile(cpy, []byte(data), opt); err == nil {
@@ -688,10 +710,9 @@ func TestStrictOverpunchASCII(t *testing.T) {
 	}
 }
 
-// SIGN SEPARATE is decoded the same with and without strict_sign_overpunch, in
-// an EBCDIC file and an ASCII one: the option governs overpunched signs only.
-// (The separate sign byte is read as EBCDIC '+' 0x4E / '-' 0x60, so an ASCII
-// file's '+'/'-' is rejected by both.)
+// SIGN SEPARATE in an EBCDIC file and an ASCII one: each charset's own '+'
+// and '-', the same value with and without strict_sign_overpunch for good data.
+// The other charset's sign bytes, and a blank, are rejected by both.
 func TestStrictOverpunchSignSeparate(t *testing.T) {
 	cpy := "01 R.\n 05 A PIC S9(2) SIGN IS LEADING SEPARATE.\n 05 B PIC S9(2) SIGN IS TRAILING SEPARATE.\n"
 	for _, c := range []struct {
@@ -701,7 +722,13 @@ func TestStrictOverpunchSignSeparate(t *testing.T) {
 	}{
 		{"cp037", []byte{0x60, 0xF1, 0xF2, 0xF3, 0xF4, 0x4E}, true},
 		{"cp037", []byte{0x4E, 0xF1, 0xF2, 0xF3, 0xF4, 0x60}, true},
-		{"ascii", []byte("-1234+"), false},
+		{"ascii", []byte("-1234+"), true},
+		{"ascii", []byte("+1234-"), true},
+		{"latin1", []byte("-1234+"), true},
+		{"ascii", []byte{0x60, '1', '2', '3', '4', 0x4E}, false},
+		{"ascii", []byte(" 1234+"), false},
+		{"cp037", []byte("-1234+"), false},
+		{"cp037", []byte{0x40, 0xF1, 0xF2, 0xF3, 0xF4, 0x4E}, false},
 	} {
 		var res [2][]map[string]any
 		var errs [2]error
@@ -717,6 +744,53 @@ func TestStrictOverpunchSignSeparate(t *testing.T) {
 		}
 		if c.ok && !reflect.DeepEqual(res[0], res[1]) {
 			t.Errorf("%s % X: lenient %v, strict %v", c.cp, c.data, res[0], res[1])
+		}
+	}
+}
+
+// The values SIGN SEPARATE decodes to, in both charsets.
+func TestSignSeparateValues(t *testing.T) {
+	cpy := "01 R.\n 05 A PIC S9(2) SIGN IS LEADING SEPARATE.\n 05 B PIC S9(2) SIGN IS TRAILING SEPARATE.\n"
+	for _, c := range []struct {
+		cp   string
+		data []byte
+		a, b int64
+	}{
+		{"cp037", []byte{0x60, 0xF1, 0xF2, 0xF3, 0xF4, 0x4E}, -12, 34},
+		{"cp037", []byte{0x4E, 0xF1, 0xF2, 0xF3, 0xF4, 0x60}, 12, -34},
+		{"ascii", []byte("-1234+"), -12, 34},
+		{"ascii", []byte("+1234-"), 12, -34},
+	} {
+		got, err := DecodeFile(cpy, c.data, func() Options { o := Default(); o.CodePage = c.cp; return o }())
+		if err != nil || got[0]["a"] != c.a || got[0]["b"] != c.b {
+			t.Errorf("%s % X: %v, %v, want a=%d b=%d", c.cp, c.data, got, err, c.a, c.b)
+		}
+	}
+}
+
+// strict_sign_overpunch checks the digit bytes of a SIGN SEPARATE field too:
+// EBCDIC letters whose low nibbles are digits, and the other charset's digits,
+// are rejected under strict and read from the low nibble without it.
+func TestStrictOverpunchSignSeparateDigits(t *testing.T) {
+	cpy := "01 R.\n 05 A PIC S9(2) SIGN IS LEADING SEPARATE.\n 05 B PIC S9(2) SIGN IS TRAILING SEPARATE.\n"
+	for _, c := range []struct {
+		cp   string
+		data []byte
+	}{
+		{"cp037", []byte{0x60, 0xC1, 0xC2, 0xF3, 0xF4, 0x4E}}, // "AB" as A's digits
+		{"cp037", []byte{0x60, 0xF1, 0xF2, 0xF3, 0xD4, 0x4E}}, // an overpunch in B's digits
+		{"cp037", []byte{0x60, 0x31, 0x32, 0xF3, 0xF4, 0x4E}}, // ASCII digits
+		{"ascii", []byte("-1A34+")},                           // a letter
+		{"ascii", []byte{'-', '1', '2', '3', 0xF4, '+'}},      // an EBCDIC digit
+	} {
+		opt := Default()
+		opt.CodePage = c.cp
+		if _, err := DecodeFile(cpy, c.data, opt); err != nil {
+			t.Errorf("%s % X lenient: %v", c.cp, c.data, err)
+		}
+		opt.StrictOverpunch = true
+		if got, err := DecodeFile(cpy, c.data, opt); err == nil {
+			t.Errorf("%s % X strict accepted: %v", c.cp, c.data, got)
 		}
 	}
 }

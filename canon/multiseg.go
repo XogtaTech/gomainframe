@@ -98,7 +98,7 @@ func readSegID(root *copybook.Node, rec []byte, dec *encoding.Decoder, field str
 	if n.Pic != nil && n.Pic.Category == copybook.CatAlnum {
 		return strings.TrimRight(dec.String(cell), " \x00")
 	}
-	if iv, ok := rawInt(n, cell); ok {
+	if iv, ok := rawInt(n, cell, zonedCharset(dec)); ok {
 		return strconv.FormatInt(iv, 10)
 	}
 	return ""

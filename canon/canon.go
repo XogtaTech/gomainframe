@@ -744,9 +744,10 @@ func noteCorrupt(opt Options, n *copybook.Node) {
 	}
 }
 
-// zonedCharset is the character set zoned-decimal bytes are checked against
-// under strict_sign_overpunch when dec decodes the file's text: decode.ASCII
-// for an ASCII-family page, decode.EBCDIC otherwise.
+// zonedCharset is the character set zoned-decimal bytes are written in when
+// dec decodes the file's text: decode.ASCII for an ASCII-family page,
+// decode.EBCDIC otherwise. It picks the overpunch table, the SIGN SEPARATE
+// '+'/'-' bytes and the digits strict_sign_overpunch expects.
 func zonedCharset(dec *encoding.Decoder) decode.Charset {
 	if dec.IsASCII() {
 		return decode.ASCII
@@ -833,7 +834,7 @@ func decodeScalar(n *copybook.Node, cell []byte, dec *encoding.Decoder, opt Opti
 	switch n.Usage {
 	case copybook.Display:
 		if n.SignSeparate {
-			v, err = decode.DecodeZonedSeparate(cell, n.SignLeading)
+			v, err = decode.DecodeZonedSeparateCharset(cell, n.SignLeading, opt.StrictOverpunch, zonedCharset(dec))
 		} else {
 			v, err = decode.DecodeZonedCharset(cell, signed, n.SignLeading, opt.StrictOverpunch, zonedCharset(dec))
 		}

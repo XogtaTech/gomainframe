@@ -43,7 +43,7 @@ func Build(root *copybook.Node, fieldName string, lmap map[string]int, dec *enco
 			}
 			return l, nil
 		}
-		iv, ok := rawInt(node, cell)
+		iv, ok := rawInt(node, cell, zonedCharset(dec))
 		if !ok {
 			return 0, fmt.Errorf("lenfield: field %q is not an integer length", fieldName)
 		}
@@ -65,13 +65,13 @@ func keyString(n *copybook.Node, cell []byte, dec *encoding.Decoder) string {
 	if n.Pic != nil && n.Pic.Category == copybook.CatAlnum {
 		return strings.TrimRight(dec.String(cell), " \x00")
 	}
-	if iv, ok := rawInt(n, cell); ok {
+	if iv, ok := rawInt(n, cell, zonedCharset(dec)); ok {
 		return strconv.FormatInt(iv, 10)
 	}
 	return ""
 }
 
-func rawInt(n *copybook.Node, cell []byte) (int64, bool) {
+func rawInt(n *copybook.Node, cell []byte, cs decode.Charset) (int64, bool) {
 	// Only a numeric PICTURE carries an integer; decoding an alphanumeric field
 	// as zoned digits would yield a plausible-looking but meaningless length.
 	if n.Pic == nil || n.Pic.Category != copybook.CatNumeric {
@@ -83,9 +83,9 @@ func rawInt(n *copybook.Node, cell []byte) (int64, bool) {
 	switch n.Usage {
 	case copybook.Display:
 		if n.SignSeparate {
-			v, err = decode.DecodeZonedSeparate(cell, n.SignLeading)
+			v, err = decode.DecodeZonedSeparateCharset(cell, n.SignLeading, false, cs)
 		} else {
-			v, err = decode.DecodeZoned(cell, signed, n.SignLeading)
+			v, err = decode.DecodeZonedCharset(cell, signed, n.SignLeading, false, cs)
 		}
 	case copybook.Packed:
 		if n.PackedUnsigned {
@@ -102,4 +102,13 @@ func rawInt(n *copybook.Node, cell []byte) (int64, bool) {
 		return 0, false
 	}
 	return v.Int64(), true
+}
+
+// zonedCharset is the character set a zoned length field is written in, from
+// the decoder for the file's text, as canon derives it.
+func zonedCharset(dec *encoding.Decoder) decode.Charset {
+	if dec.IsASCII() {
+		return decode.ASCII
+	}
+	return decode.EBCDIC
 }

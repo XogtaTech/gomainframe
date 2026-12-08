@@ -37,8 +37,9 @@ func DecodeZoned(raw []byte, signed, signLeading bool) (*big.Int, error) {
 // nibble of every non-sign byte to be 0xF, which is what rejects EBCDIC text
 // that happens to have digit-valued low nibbles (e.g. "ABC" -> 123).
 //
-// The strict check assumes EBCDIC. For a field in an ASCII-family file use
-// DecodeZonedCharset, whose strict check expects ASCII digits.
+// It assumes EBCDIC, strict or not. For a field in an ASCII-family file use
+// DecodeZonedCharset, which reads the ASCII overpunch table and whose strict
+// check expects ASCII digits.
 func DecodeZonedStrict(raw []byte, signed, signLeading, strict bool) (*big.Int, error) {
 	if len(raw) == 0 {
 		return nil, errors.New("decode: empty zoned field")
@@ -95,9 +96,10 @@ func DecodeZonedStrict(raw []byte, signed, signLeading, strict bool) (*big.Int, 
 }
 
 // Charset names the character set a zoned-decimal field's bytes are written
-// in. Only strict checking depends on it: the digit is the low nibble under
-// either, so the lenient decode is the same for both. The zero value is EBCDIC,
-// which is what DecodeZonedStrict assumes.
+// in. It decides which bytes strict checking accepts, how an overpunched sign
+// position is read (an EBCDIC zone, or the ASCII overpunch table), and which
+// bytes are a SIGN SEPARATE '+' and '-'. The zero value is EBCDIC, which is
+// what DecodeZonedStrict and DecodeZonedSeparate assume.
 type Charset uint8
 
 const (
@@ -122,25 +124,32 @@ func (c Charset) String() string {
 
 // DecodeZonedCharset is DecodeZonedStrict for a field written in charset cs.
 //
-// With cs == EBCDIC, or with strict unset, it is exactly
-// DecodeZonedStrict(raw, signed, signLeading, strict): same value, same error.
+// With cs == EBCDIC it is exactly DecodeZonedStrict(raw, signed, signLeading,
+// strict): same value, same error.
 //
-// With cs == ASCII and strict set, the bytes are checked against the ASCII
-// conventions and then decoded leniently, so a value strict accepts is always
-// the value the lenient decode gives for the same bytes. Strict ASCII accepts:
+// With cs == ASCII the sign position (the last byte, or the first with
+// signLeading) is read with the ASCII overpunch table rather than an EBCDIC
+// zone:
+//
+//	'0'-'9'  +0 to +9   (an unsigned digit, or a positive value)
+//	'{'      +0
+//	'A'-'I'  +1 to +9
+//	'}'      -0
+//	'J'-'R'  -1 to -9
+//	'p'-'y'  -0 to -9   (Micro Focus SIGN"ASCII", its default, and GnuCOBOL)
+//
+// On an unsigned field the digit is taken and the sign ignored, as the EBCDIC
+// lenient decode ignores an unsigned field's zone. Every other byte, in any
+// position, is read as DecodeZonedStrict reads it (the digit from the low
+// nibble), so nothing outside the table changes.
+//
+// With strict set, ASCII bytes are checked first and then decoded as above, so
+// strict never reads a value differently from the lenient decode; it only
+// errors. Strict ASCII accepts:
 //
 //   - every byte other than the sign position: '0'-'9' only;
 //   - an unsigned field's sign position: '0'-'9' only (no overpunch);
-//   - a signed field's sign position (the last byte, or the first with
-//     signLeading): '0'-'9', which is positive, or a positive overpunch
-//     'A'-'I' for +1 to +9.
-//
-// Everything else is rejected, including the negative and zero overpunches
-// '{' (+0), '}' (-0), 'J'-'R' (-1 to -9) and the Micro Focus 'p'-'y' (-0 to
-// -9). The lenient decode reads the digit from the low nibble and the sign from
-// an EBCDIC zone, so it rejects '{', '}' and 'J'-'O' and reads 'P'-'R' and
-// 'p'-'y' as positive digits; strict refuses them rather than return a value
-// with the wrong sign.
+//   - a signed field's sign position: any byte of the table above.
 //
 // An unknown cs is an error.
 func DecodeZonedCharset(raw []byte, signed, signLeading, strict bool, cs Charset) (*big.Int, error) {
@@ -151,9 +160,6 @@ func DecodeZonedCharset(raw []byte, signed, signLeading, strict bool, cs Charset
 	default:
 		return nil, fmt.Errorf("decode: unknown zoned charset %d", uint8(cs))
 	}
-	if !strict {
-		return DecodeZonedStrict(raw, signed, signLeading, false)
-	}
 	if len(raw) == 0 {
 		return nil, errors.New("decode: empty zoned field")
 	}
@@ -161,22 +167,87 @@ func DecodeZonedCharset(raw []byte, signed, signLeading, strict bool, cs Charset
 	if signLeading {
 		signIdx = 0
 	}
-	for i, b := range raw {
-		if b >= '0' && b <= '9' {
-			continue
-		}
-		if i == signIdx {
-			if !signed {
-				return nil, fmt.Errorf("decode: unexpected sign overpunch (byte 0x%02X) on unsigned ASCII field", b)
-			}
-			if b >= 'A' && b <= 'I' {
+	if strict {
+		for i, b := range raw {
+			if b >= '0' && b <= '9' {
 				continue
 			}
-			return nil, fmt.Errorf("decode: invalid ASCII sign byte 0x%02X at byte %d (strict accepts '0'-'9' and the positive overpunch 'A'-'I')", b, i)
+			if i == signIdx {
+				if !signed {
+					return nil, fmt.Errorf("decode: unexpected sign overpunch (byte 0x%02X) on unsigned ASCII field", b)
+				}
+				if _, _, ok := asciiOverpunch(b); ok {
+					continue
+				}
+				return nil, fmt.Errorf("decode: invalid ASCII sign byte 0x%02X at byte %d (strict accepts '0'-'9', '{', 'A'-'I', '}', 'J'-'R' and 'p'-'y')", b, i)
+			}
+			return nil, fmt.Errorf("decode: invalid ASCII digit 0x%02X at byte %d (want '0'-'9')", b, i)
 		}
-		return nil, fmt.Errorf("decode: invalid ASCII digit 0x%02X at byte %d (want '0'-'9')", b, i)
 	}
-	return DecodeZonedStrict(raw, signed, signLeading, false)
+	d, neg, ok := asciiOverpunch(raw[signIdx])
+	if !ok {
+		return DecodeZonedStrict(raw, signed, signLeading, false)
+	}
+	neg = neg && signed
+	if len(raw) <= 18 {
+		var acc int64
+		for i, b := range raw {
+			x := b & 0x0F
+			if i == signIdx {
+				x = d
+			} else if x > 9 {
+				return nil, fmt.Errorf("decode: invalid zoned digit nibble 0x%X at byte %d", x, i)
+			}
+			acc = acc*10 + int64(x)
+		}
+		if neg {
+			acc = -acc
+		}
+		return big.NewInt(acc), nil
+	}
+	v := new(big.Int)
+	ten := big.NewInt(10)
+	for i, b := range raw {
+		x := b & 0x0F
+		if i == signIdx {
+			x = d
+		} else if x > 9 {
+			return nil, fmt.Errorf("decode: invalid zoned digit nibble 0x%X at byte %d", x, i)
+		}
+		v.Mul(v, ten)
+		v.Add(v, big.NewInt(int64(x)))
+	}
+	if neg {
+		v.Neg(v)
+	}
+	return v, nil
+}
+
+// asciiOverpunch reads an ASCII zoned sign-position byte: its digit, whether
+// it marks a negative value, and whether it is in the table at all.
+//
+// The uppercase forms are the IBM card-punch convention carried into ASCII
+// ('{' and 'A'-'I' positive, '}' and 'J'-'R' negative). The lowercase 'p'-'y'
+// (0x70-0x79, the digit plus 0x40) are how Micro Focus COBOL stores a negative
+// trailing or leading sign under SIGN"ASCII", its default, and how GnuCOBOL
+// stores one on an ASCII machine; positive values there are plain '0'-'9'.
+// The two sets do not overlap, so one table reads both.
+func asciiOverpunch(b byte) (digit byte, neg, ok bool) {
+	switch {
+	case b >= '0' && b <= '9':
+		return b - '0', false, true
+	case b == '{':
+		return 0, false, true
+	case b >= 'A' && b <= 'I':
+		return b - 'A' + 1, false, true
+	case b == '}':
+		return 0, true, true
+	case b >= 'J' && b <= 'R':
+		return b - 'J' + 1, true, true
+	case b >= 'p' && b <= 'y':
+		return b - 'p', true, true
+	}
+	return 0, false, false
 }
 
 // DecodeExplicitPoint decodes a numeric DISPLAY field that stores a literal
@@ -281,7 +352,34 @@ func insertPoint(d string, scale int) string {
 // precede it. The digit bytes are plain zoned digits (value in the low nibble).
 // The field width therefore includes the extra sign byte (layout accounts for
 // this via the +1 in elemBytes).
+//
+// It is DecodeZonedSeparateCharset(raw, signLeading, false, EBCDIC). A field in
+// an ASCII-family file, or one checked strictly, goes there instead.
 func DecodeZonedSeparate(raw []byte, signLeading bool) (*big.Int, error) {
+	return DecodeZonedSeparateCharset(raw, signLeading, false, EBCDIC)
+}
+
+// DecodeZonedSeparateCharset decodes a SIGN SEPARATE zoned-decimal field
+// written in charset cs. The sign byte is that charset's '+' or '-': 0x4E and
+// 0x60 for EBCDIC, 0x2B and 0x2D for ASCII. Nothing else is a sign, a blank
+// included, under either charset.
+//
+// Without strict a digit byte is read from its low nibble, as DecodeZonedSeparate
+// always has. With strict every digit byte must be a digit of cs: 0xF0-0xF9 for
+// EBCDIC, '0'-'9' for ASCII. Strict only adds errors: a value it accepts is the
+// value the lenient decode gives.
+//
+// An unknown cs is an error.
+func DecodeZonedSeparateCharset(raw []byte, signLeading, strict bool, cs Charset) (*big.Int, error) {
+	var plus, minus, zone byte
+	switch cs {
+	case EBCDIC:
+		plus, minus, zone = 0x4E, 0x60, 0xF0
+	case ASCII:
+		plus, minus, zone = '+', '-', 0x30
+	default:
+		return nil, fmt.Errorf("decode: unknown zoned charset %d", uint8(cs))
+	}
 	if len(raw) < 2 {
 		return nil, fmt.Errorf("decode: SIGN SEPARATE field too short (%d byte(s))", len(raw))
 	}
@@ -298,16 +396,19 @@ func DecodeZonedSeparate(raw []byte, signLeading bool) (*big.Int, error) {
 		if d := b & 0x0F; d > 9 {
 			return nil, fmt.Errorf("decode: invalid zoned digit nibble 0x%X at byte %d", d, i)
 		}
+		if strict && b&0xF0 != zone {
+			return nil, fmt.Errorf("decode: invalid %s digit 0x%02X at byte %d of SIGN SEPARATE field", cs, b, i)
+		}
 		v.Mul(v, ten)
 		v.Add(v, big.NewInt(int64(b&0x0F)))
 	}
 	switch sign {
-	case 0x60: // EBCDIC '-'
+	case minus:
 		v.Neg(v)
-	case 0x4E: // EBCDIC '+'
+	case plus:
 		// positive; leave as-is
 	default:
-		return nil, fmt.Errorf("decode: invalid SIGN SEPARATE byte 0x%02X (want '+' 0x4E or '-' 0x60)", sign)
+		return nil, fmt.Errorf("decode: invalid SIGN SEPARATE byte 0x%02X (want '+' 0x%02X or '-' 0x%02X)", sign, plus, minus)
 	}
 	return v, nil
 }

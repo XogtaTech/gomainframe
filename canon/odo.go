@@ -144,7 +144,7 @@ func decodeElemDyn(n *copybook.Node, rec []byte, base int, counters map[string]i
 	// Stash the integer value so a later ODO clause can depend on this field.
 	// The counter is read from the raw cell, before any on-short padding.
 	if base >= 0 && base+n.ElemLen <= len(rec) {
-		if iv, ok := rawInt(n, rec[base:base+n.ElemLen]); ok {
+		if iv, ok := rawInt(n, rec[base:base+n.ElemLen], zonedCharset(dec)); ok {
 			counters[strings.ToUpper(n.Name)] = iv
 		}
 	}
@@ -160,7 +160,7 @@ func decodeElemDyn(n *copybook.Node, rec []byte, base int, counters map[string]i
 
 // rawInt returns the integer value of an elementary numeric field (scale 0),
 // used only to resolve ODO counters.
-func rawInt(n *copybook.Node, cell []byte) (int64, bool) {
+func rawInt(n *copybook.Node, cell []byte, cs decode.Charset) (int64, bool) {
 	if n.Pic == nil || n.Pic.Category != copybook.CatNumeric {
 		return 0, false
 	}
@@ -170,9 +170,9 @@ func rawInt(n *copybook.Node, cell []byte) (int64, bool) {
 	switch n.Usage {
 	case copybook.Display:
 		if n.SignSeparate {
-			v, err = decode.DecodeZonedSeparate(cell, n.SignLeading)
+			v, err = decode.DecodeZonedSeparateCharset(cell, n.SignLeading, false, cs)
 		} else {
-			v, err = decode.DecodeZoned(cell, signed, n.SignLeading)
+			v, err = decode.DecodeZonedCharset(cell, signed, n.SignLeading, false, cs)
 		}
 	case copybook.Packed:
 		if n.PackedUnsigned {

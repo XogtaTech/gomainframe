@@ -6,6 +6,49 @@ reason and the change a caller needs to make.
 
 ## Unreleased
 
+### Correctness — ASCII signs read with ASCII conventions
+
+Four ways a zoned field's sign came back wrong, or not at all:
+
+- **Lenient ASCII overpunch.** The sign position of an ASCII field was read
+  with the EBCDIC rule (the zone nibble), so `'P'`-`'R'` and `'p'`-`'y'`
+  decoded as *positive* with no error (`45R` gave +452 rather than -459), and
+  `'{'`, `'}'` and `'J'`-`'O'` were rejected. An ASCII-family file now reads
+  the sign position with the ASCII overpunch table: `'0'`-`'9'`, `'{'` and
+  `'A'`-`'I'` positive; `'}'` and `'J'`-`'R'` negative; and `'p'`-`'y'`
+  negative -0 to -9, which is how Micro Focus COBOL (`SIGN"ASCII"`, its
+  default) and GnuCOBOL store a negative sign on an ASCII machine. An unsigned
+  field takes the digit and ignores the sign, as the EBCDIC decode ignores an
+  unsigned field's zone. Any other byte is read as before.
+- **ASCII `SIGN SEPARATE`.** The separate sign byte was accepted only as EBCDIC
+  `'+'` (`0x4E`) / `'-'` (`0x60`), so every ASCII separate-sign field failed. It
+  is now the file's own `'+'`/`'-'`: `0x2B`/`0x2D` in an ASCII-family file.
+  A blank is not a sign in either charset (EBCDIC never accepted `0x40`).
+- **Strict and `SIGN SEPARATE` digits.** `StrictOverpunch` did not look at the
+  digit bytes of a separate-sign field, so EBCDIC letters with digit-valued low
+  nibbles were read as digits. Strict now requires `0xF0`-`0xF9` (EBCDIC) or
+  `'0'`-`'9'` (ASCII) there too.
+- **Strict ASCII overpunch.** With the table above read correctly, strict
+  accepts all of it on a signed field's sign position instead of only
+  `'0'`-`'9'` and `'A'`-`'I'`. Strict still never reads a value differently
+  from the lenient decode; it only errors.
+
+ODO counters and `record_length_field` / `record_length_map` keys are read the
+same way. EBCDIC files decode exactly as before without `StrictOverpunch`.
+This **changes values and accepts input the previous release rejected** for
+ASCII-family files: each change is a wrong or failing value becoming correct.
+With `StrictOverpunch`, an EBCDIC `SIGN SEPARATE` field whose digit bytes are
+not `0xF0`-`0xF9` is now **rejected**.
+
+### Added (ASCII signs)
+
+- `decode.DecodeZonedSeparateCharset(raw, signLeading, strict, cs)`.
+  `DecodeZonedSeparate` is it with `EBCDIC` and no strict check, unchanged.
+- `decode.DecodeZonedCharset` with `ASCII` now reads the ASCII overpunch table
+  with or without strict; with `EBCDIC` it is still exactly
+  `DecodeZonedStrict`. `DecodeZoned` and `DecodeZonedStrict` are unchanged
+  (EBCDIC).
+
 ### Correctness — strict sign checking on ASCII files
 
 `Options.StrictOverpunch` (`strict_sign_overpunch`) checked every file as
