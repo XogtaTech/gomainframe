@@ -4,7 +4,7 @@ This project follows the compatibility rules in `STABILITY.md`. Entries that
 reject input a previous release accepted are called out explicitly, with the
 reason and the change a caller needs to make.
 
-## Unreleased
+## v1.3.0
 
 ### Correctness — Latin-1 national pages regenerated from ICU
 
