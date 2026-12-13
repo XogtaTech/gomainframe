@@ -1,8 +1,8 @@
 // Package encoding converts EBCDIC bytes to UTF-8 text.
 //
 // Character mappings come from the golang.org/x/text code-page tables and from
-// tables derived from the published IBM CCSID references, so they are correct by
-// construction rather than hand-entered. cp037 is the US/Canada page and the
+// tables generated from ICU's .ucm files (IBM's CDRA mappings) by
+// tools/ucm2go.py, so none is entered by hand. cp037 is the US/Canada page and the
 // default; the Latin-1 national family (cp273, cp277, cp278, cp280, cp284,
 // cp285, cp297, cp500, cp871), their euro variants (cp1140-cp1149) and cp1047
 // are all built in.
@@ -70,33 +70,6 @@ func NewDecoder(codePage string, trimRight bool) (*Decoder, error) {
 		p = TrimRight
 	}
 	return NewDecoderWithPolicy(codePage, p)
-}
-
-// cp500 (IBM500 "International") is not shipped by x/text. We derive it from the
-// authoritative cp037 (US) table and override only the byte positions where
-// IBM500 differs from IBM037 — the set {¢ | ! ¬ ^ [ ]} is rearranged across 7
-// positions. Each target value is verified against the Compart IBM500 charset
-// reference (https://www.compart.com/en/unicode/charsets/IBM500). Deriving from
-// the library base keeps all 249 other positions (controls, letters, digits,
-// punctuation) authoritative rather than hand-entered.
-var cp500 = buildCP500()
-
-// cp1148 is the euro update of cp500 (International): ¤ (0x9F) → €.
-var cp1148 = withEuro256(cp500)
-
-func buildCP500() *[256]rune {
-	var t [256]rune
-	for b := 0; b < 256; b++ {
-		t[b] = charmap.CodePage037.DecodeByte(byte(b))
-	}
-	t[0x4A] = 0x005B // [   (IBM037: ¢)
-	t[0x4F] = 0x0021 // !   (IBM037: |)
-	t[0x5A] = 0x005D // ]   (IBM037: !)
-	t[0x5F] = 0x005E // ^   (IBM037: ¬)
-	t[0xB0] = 0x00A2 // ¢   (IBM037: ^)
-	t[0xBA] = 0x00AC // ¬   (IBM037: [)
-	t[0xBB] = 0x007C // |   (IBM037: ])
-	return &t
 }
 
 // NewDecoderWithPolicy returns a Decoder with an explicit trim policy.

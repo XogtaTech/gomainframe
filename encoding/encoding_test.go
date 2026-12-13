@@ -49,8 +49,8 @@ func TestASCIIAndLatin1(t *testing.T) {
 
 func TestCP500(t *testing.T) {
 	d := mustDec(t, "cp500", TrimNone)
-	// Shared-with-cp037 positions plus the 7 IBM500-specific ones, verified
-	// against the Compart IBM500 reference.
+	// Shared-with-cp037 positions plus the 7 IBM500-specific ones, as in ICU's
+	// ibm-500_P100-1995.ucm.
 	cases := map[byte]rune{
 		0x40: ' ', 0xC1: 'A', 0xC9: 'I', 0xD1: 'J', 0xE2: 'S', 0xF0: '0', 0xF9: '9', 0x81: 'a',
 		0x4A: '[', 0x4F: '!', 0x5A: ']', 0x5F: '^', 0xB0: '\u00A2', 0xBA: '\u00AC', 0xBB: '|',
@@ -93,19 +93,22 @@ func TestCP1141Euro(t *testing.T) {
 }
 
 func TestNationalCodePages(t *testing.T) {
-	// Distinctive national characters per page, verified against the Compart
-	// IBMxxx references. Every page also gets checked for the invariant anchors
+	// Distinctive national characters per page, as in ICU's ibm-NNN .ucm
+	// files. Every page also gets checked for the invariant anchors
 	// (space, A, 0, a) via the shared block below.
 	pages := map[string]map[byte]rune{
+		"cp273": {0x4A: 'Ä', 0xC0: 'ä'},
 		"cp277": {0x47: '}', 0x5B: 'Å', 0x6A: 'ø', 0x7B: 'Æ', 0x7C: 'Ø', 0xC0: 'æ', 0xD0: 'å', 0x5A: '\u00A4'},
-		"cp278": {0x43: '{', 0x4A: '§', 0x5B: 'Å', 0x7B: 'Ä', 0x7C: 'Ö', 0x9E: 'Æ', 0xC0: 'ä', 0xD0: 'å', 0x5A: '\u00A4'},
+		"cp278": {0x43: '{', 0x4A: '§', 0x5B: 'Å', 0x7B: 'Ä', 0x7C: 'Ö', 0x9E: 'Æ', 0xC0: 'ä', 0xD0: 'å', 0x5A: '\u00A4', 0x71: '\\', 0xE0: 'É'},
 		"cp280": {0x44: '{', 0x5A: 'é', 0x6A: 'ò', 0x79: 'ù', 0x7C: '§', 0xA1: 'ì', 0xC0: 'à', 0xD0: 'è', 0x9F: '\u00A4'},
 		"cp284": {0x6A: 'ñ', 0x7B: 'Ñ', 0xBB: '!', 0x4F: '|', 0x5A: ']', 0x9F: '\u00A4'},
-		"cp285": {0x4A: '$', 0x4F: '|', 0x5A: '!', 0x5B: '£', 0x7B: '#', 0x7C: '@', 0xC0: '{', 0xD0: '}', 0x9F: '\u00A4'},
+		"cp285": {0x4A: '$', 0x4F: '|', 0x5A: '!', 0x5B: '£', 0x7B: '#', 0x7C: '@', 0xC0: '{', 0xD0: '}', 0x9F: '\u00A4', 0xA1: '¯', 0xBC: '~'},
 		"cp297": {0x44: '@', 0x51: '{', 0x54: '}', 0x5A: '§', 0x7B: '£', 0x7C: 'à', 0x6A: 'ù', 0xC0: 'é', 0xD0: 'è', 0x9F: '\u00A4'},
-		"cp871": {0x4A: 'þ', 0x5A: 'Æ', 0x5F: 'Ö', 0x79: 'ð', 0x7C: 'Ð', 0xA1: 'ö', 0xC0: 'Þ', 0xD0: 'æ', 0x9F: '\u00A4'},
+		"cp871": {0x4A: 'Þ', 0x5A: 'Æ', 0x5F: 'Ö', 0x79: 'ð', 0x7C: 'Ð', 0xA1: 'ö', 0xC0: 'þ', 0xD0: 'æ', 0x9F: '\u00A4'},
 	}
-	invariants := map[byte]rune{0x40: ' ', 0xC1: 'A', 0xC9: 'I', 0xD1: 'J', 0xE2: 'S', 0xF0: '0', 0xF9: '9', 0x81: 'a', 0x91: 'j', 0xA2: 's'}
+	// 0xFF is the EO control (U+009F) in every EBCDIC page, as in cp037, and
+	// 0x07 is DEL; neither is the other.
+	invariants := map[byte]rune{0x40: ' ', 0xC1: 'A', 0xC9: 'I', 0xD1: 'J', 0xE2: 'S', 0xF0: '0', 0xF9: '9', 0x81: 'a', 0x91: 'j', 0xA2: 's', 0x07: '\u007F', 0xFF: '\u009F'}
 	for cp, cases := range pages {
 		d := mustDec(t, cp, TrimNone)
 		for b, want := range invariants {

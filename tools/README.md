@@ -7,7 +7,7 @@ table from the authoritative **ICU `.ucm`** mapping file. One command, one file,
 no edits to the decoder switch.
 
 Why `.ucm`: these are IBM's CDRA mappings published by the ICU project under the
-permissive Unicode license (compatible with gomainframe's Apache-2.0). They are the
+Unicode License v3 (compatible with gomainframe's Apache-2.0). They are the
 source of truth. Hand-transcribing a code page is forbidden here — a single
 wrong glyph is silent corruption on a mainframe extract.
 
@@ -84,6 +84,31 @@ python3 ucm2go.py ibm-275_P100-1995.ucm  --page cp275  --aliases cp275,ibm275,27
 Drop the generated file into `encoding/`, rebuild, and `-codepage cp875` (etc.)
 works with no switch edits. (cp875's euro/drachma updates are IBM4971/IBM9067 —
 generate those separately if needed.)
+
+## The built-in Latin-1 pages
+
+`encoding/codepages_table.go` — the 0x40-0xFF range of cp273, cp277, cp278,
+cp280, cp284, cp285, cp297, cp500, cp871 and cp1141-cp1149 — is generated the
+same way, with `--printable`, from ICU release-79.1
+(commit `ddc6b66926bfac6036144ca9902992a0d6d50af9`). With the `.ucm` files in
+`$U`:
+
+```sh
+python3 ucm2go.py --printable \
+  --source "ICU release-79.1 (unicode-org/icu commit ddc6b66926bfac6036144ca9902992a0d6d50af9)" \
+  cp273=$U/ibm-273_P100-1995.ucm   cp1141=$U/ibm-1141_P100-1997.ucm \
+  cp277=$U/ibm-277_P100-1995.ucm   cp1142=$U/ibm-1142_P100-1997.ucm \
+  cp278=$U/ibm-278_P100-1995.ucm   cp1143=$U/ibm-1143_P100-1997.ucm \
+  cp280=$U/ibm-280_P100-1995.ucm   cp1144=$U/ibm-1144_P100-1997.ucm \
+  cp284=$U/ibm-284_P100-1995.ucm   cp1145=$U/ibm-1145_P100-1997.ucm \
+  cp285=$U/ibm-285_P100-1995.ucm   cp1146=$U/ibm-1146_P100-1997.ucm \
+  cp297=$U/ibm-297_P100-1995.ucm   cp1147=$U/ibm-1147_P100-1997.ucm \
+  cp500=$U/ibm-500_P100-1995.ucm   cp1148=$U/ibm-1148_P100-1997.ucm \
+  cp871=$U/ibm-871_P100-1995.ucm   cp1149=$U/ibm-1149_P100-1997.ucm \
+  --out ../encoding/codepages_table.go
+```
+
+The control range 0x00-0x3F stays golang.org/x/text's cp037.
 
 ## Attribution
 

@@ -5,10 +5,11 @@ import (
 	"testing"
 )
 
-// The cases in this file all come from copybooks shipped by third-party
-// mainframe projects (Cobrix's test corpus, the AWS mainframe-data-utilities
-// samples, cobol-copybook.jsonifier). Each pattern broke the parser or produced
-// a wrong layout when gomainframe was first run against them.
+// The cases in this file are patterns found in real-world copybooks, written
+// here as short invented fragments (a few are modelled on Cobrix's test corpus
+// and the AWS mainframe-data-utilities samples; see THIRD_PARTY_NOTICES.md).
+// Each pattern broke the parser or produced a wrong layout when gomainframe was
+// first run against such copybooks.
 
 // A copybook that has been through a DOS/Windows toolchain ends with a Ctrl-Z
 // EOF marker. Six of Cobrix's copybooks do.
@@ -63,8 +64,9 @@ func TestFreeFormatNotTreatedAsSequenceArea(t *testing.T) {
 // A card padded with blanks past column 80 must still have its identification
 // area stripped; otherwise the sequence number becomes a bogus entry.
 func TestIdentificationAreaOnPaddedCard(t *testing.T) {
-	code := "          03 :DATA1:-REGISTRY-TYPE             PIC 9(002)."
-	line := code + strings.Repeat(" ", 72-len(code)) + "00070000" + strings.Repeat(" ", 40)
+	// The :PFX: tag is the COPY ... REPLACING placeholder syntax.
+	code := "          05 :PFX:-ORDER-STATUS-CD             PIC 9(002)."
+	line := code + strings.Repeat(" ", 72-len(code)) + "00415000" + strings.Repeat(" ", 40)
 	root := layoutOf(t, "       01 REC.\n"+line+"\n")
 	if len(root.Children) != 1 || root.RecordLength() != 2 {
 		t.Errorf("got %d fields, record length %d; want 1 field of 2 bytes",
