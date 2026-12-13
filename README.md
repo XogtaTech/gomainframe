@@ -40,7 +40,13 @@ identically.
 go get github.com/xogtatech/gomainframe
 ```
 
-Requires Go 1.26.8+ (v1.1.0 and later; v1.0.x supports Go 1.22+).
+Requires Go 1.26 or newer on `main`; the tagged v1.1.0 through v1.2.0 require
+Go 1.26.8+, and v1.0.x supports Go 1.22+.
+
+**Status:** v1, stable. The latest release is v1.2.0; exported APIs and decoded
+values follow [STABILITY.md](STABILITY.md), and every change is in
+[CHANGELOG.md](CHANGELOG.md). Security reports go to security@xogtatech.com
+([SECURITY.md](SECURITY.md)).
 
 ## Why it exists
 

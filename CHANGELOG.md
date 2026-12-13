@@ -6,6 +6,20 @@ reason and the change a caller needs to make.
 
 ## Unreleased
 
+### Go floor lowered to 1.26
+
+`go.mod` says `go 1.26` rather than `go 1.26.8`. Nothing in the dependency
+graph needs more than 1.26.0 (`golang.org/x/text` v0.44.0 declares 1.26), so
+the patch-level floor only forced a toolchain on consumers. Lowering a floor is
+compatible; no exported identifier changed. v1.1.0 through v1.2.0 still
+declare 1.26.8.
+
+## v1.2.0
+
+Charset-aware zoned decoding: ASCII overpunch reads negatives correctly, ASCII
+`SIGN SEPARATE` works, and strict mode checks separate-sign digits. Additive
+API only.
+
 ### Correctness — ASCII signs read with ASCII conventions
 
 Four ways a zoned field's sign came back wrong, or not at all:
