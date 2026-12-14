@@ -163,12 +163,15 @@ func applyType(n *copybook.Node, t string, width int) error {
 	case strings.HasPrefix(t, "SMALLINT"):
 		n.Usage = copybook.Binary
 		n.Pic = &copybook.PicInfo{Category: copybook.CatNumeric, Digits: 4, Signed: true}
+		n.NativeBinary = true // a DB2 integer uses its whole storage range
 	case strings.HasPrefix(t, "INTEGER") || t == "INT":
 		n.Usage = copybook.Binary
 		n.Pic = &copybook.PicInfo{Category: copybook.CatNumeric, Digits: 9, Signed: true}
+		n.NativeBinary = true // a DB2 integer uses its whole storage range
 	case strings.HasPrefix(t, "BIGINT"):
 		n.Usage = copybook.Binary
 		n.Pic = &copybook.PicInfo{Category: copybook.CatNumeric, Digits: 18, Signed: true}
+		n.NativeBinary = true // a DB2 integer uses its whole storage range
 	case reDecimal.MatchString(t):
 		dm := reDecimal.FindStringSubmatch(t)
 		p, _ := strconv.Atoi(dm[1])

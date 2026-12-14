@@ -393,6 +393,8 @@ func parseEntry(toks []string) (n *Node, skip bool, err error) {
 			n.BinaryLittleEndian = true
 		case u == "COMP-3U":
 			n.PackedUnsigned = true
+		case u == "COMP-5" || u == "COMPUTATIONAL-5":
+			n.NativeBinary = true
 		case strings.HasPrefix(u, "DECFLOAT"):
 			// USAGE DECFLOAT | DECFLOAT(16) | DECFLOAT(34)
 			n.DecFloatBytes = 8
