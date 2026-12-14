@@ -6,6 +6,19 @@ reason and the change a caller needs to make.
 
 ## Unreleased
 
+### Fix — `DecodeOneRecord` ignored OCCURS DEPENDING ON
+
+`canon.DecodeOneRecord` laid every record out at fixed offsets, as if each
+ODO table held its maximum. A table shorter than that left every later field
+past the end of the record, and the call failed with `field "X" out of
+bounds`; a counter above the maximum was not caught. `DecodeFile` and
+`NewDecoder` always resolved ODO per record and are unchanged.
+`DecodeOneRecord` now walks an ODO layout the same way (unless
+`ODOUseMaxSize` is set), so the two agree record for record, and a counter
+above the table's maximum is the error `ODO count N for "T" exceeds maximum
+M`. Record-at-a-time callers such as mainframeconv's Avro, CSV, JSON and
+JSONL writers failed on every ODO file because of this.
+
 ### Writing mainframe files
 
 The encoder: rows plus a copybook in, EBCDIC records out, as the exact
