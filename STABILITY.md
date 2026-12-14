@@ -4,7 +4,7 @@ This policy applies beginning with the `v1.0.0` release.
 
 ## Compatibility guarantee
 
-Public Go identifiers in `canon`, `copybook`, `db2`, `decode`, `encoding`, `lenfield`, and `reader` follow semantic import versioning. Releases within v1 will not remove exported identifiers, change function signatures, change documented decoding meaning, or require callers to change valid copybooks and options.
+Public Go identifiers in `canon`, `copybook`, `db2`, `decode`, `encode`, `encoding`, `lenfield`, `reader`, and `writer` follow semantic import versioning. Releases within v1 will not remove exported identifiers, change function signatures, change documented decoding meaning, or require callers to change valid copybooks and options.
 
 New decoders, formats, fields, options, and error detail may be added compatibly. Bug fixes may reject input that was previously accepted only because it was malformed, ambiguous, unsafe, or decoded contrary to the documented mainframe format. Such changes require a release note and regression fixture.
 
@@ -18,6 +18,12 @@ The following remain part of the v1 contract:
 
 - Streaming decoders use bounded memory and return errors rather than panic on malformed input.
 - `DecodeFile` and `NewDecoder` use the same decoding semantics.
+- `EncodeFile` and `NewEncoder` use the same encoding semantics. For a fixed
+  row, copybook, option set and code-page registration, patch and minor
+  releases write the same bytes; whatever they write decodes, with the same
+  options, to the values written.
+- An encode option's zero value is the strict choice: a value the field
+  cannot hold exactly is an error unless an option says how to lose it.
 - Record framing and data-derived lengths are bounded before allocation.
 - No cgo or JVM runtime is required.
 - The lowercase module identity is `github.com/xogtatech/gomainframe`.

@@ -37,6 +37,10 @@ fuzz:
 	go test ./decode   -run x -fuzz FuzzDecoders -fuzztime $(FUZZTIME)
 	go test ./decode   -run x -fuzz FuzzZonedCharset -fuzztime $(FUZZTIME)
 	go test ./reader   -run x -fuzz FuzzFraming  -fuzztime $(FUZZTIME)
+	go test ./encode   -run x -fuzz FuzzNumericRoundTrip -fuzztime $(FUZZTIME)
+	go test ./encode   -run x -fuzz FuzzFloatRoundTrip -fuzztime $(FUZZTIME)
+	go test ./encode   -run x -fuzz FuzzDecFloatRoundTrip -fuzztime $(FUZZTIME)
+	go test ./canon    -run x -fuzz FuzzDecodeEncodeDecode -fuzztime $(FUZZTIME)
 
 ## help: list the available targets
 help:

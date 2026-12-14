@@ -99,55 +99,7 @@ func TestConformance(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			opt := canon.Default()
-			opt.CodePage = fx.CodePage
-			opt.RecordFormat = fx.RecordFormat
-			opt.RecordLength = fx.RecordLength
-			if f := fx.Framing; f != nil {
-				if f.RecordFormat != "" {
-					opt.RecordFormat = f.RecordFormat
-				}
-				opt.RDWBigEndian = f.RDWBigEndian
-				opt.BDWBigEndian = f.BDWBigEndian
-				opt.RDWAdjustment = f.RDWAdjustment
-				opt.BDWAdjustment = f.BDWAdjustment
-				opt.RDWPartOfRecordLength = f.RDWPartOfRecordLength
-				opt.RecordStartOffset = f.RecordStartOffset
-				opt.RecordEndOffset = f.RecordEndOffset
-				opt.MinRecordLength = f.MinRecordLength
-				opt.MaxRecordLength = f.MaxRecordLength
-			}
-
-			if o := fx.Options; o != nil {
-				opt.NullDetection = o.NullDetection
-				opt.StrictDecimal = o.StrictDecimal
-				opt.FloatIBM = o.FloatIBM
-				opt.DisplayAlwaysString = o.DisplayString
-				opt.RecordLengthField = o.RecordLengthField
-				opt.RecordLengthMap = o.RecordLengthMap
-				opt.SegmentField = o.SegmentField
-				opt.GenerateRecordId = o.GenerateRecordId
-				opt.SegmentIdLevel0 = o.SegmentIdLevel0
-				opt.DropValueFillers = o.DropValueFillers
-				opt.DropGroupFillers = o.DropGroupFillers
-				opt.SchemaKeepOriginal = o.SchemaKeepOriginal
-				opt.GenerateRecordBytes = o.GenerateRecordBytes
-				opt.SegmentIdPrefix = o.SegmentIdPrefix
-				opt.Debug = o.Debug
-				opt.NestChildren = o.NestChildren
-				opt.OnFieldErrorNull = o.OnFieldErrorNull
-				opt.CorruptFields = o.CorruptFields
-				if o.NonTerminals != "" {
-					opt.NonTerminals = strings.Split(o.NonTerminals, ",")
-				}
-				if o.RedefineSegmentIdMap != nil {
-					m := map[string]string{}
-					for k, v := range o.RedefineSegmentIdMap {
-						m[strings.ToUpper(k)] = v
-					}
-					opt.RedefineSegmentIdMap = m
-				}
-			}
+			opt := fixtureOptions(fx)
 
 			got, err := canon.DecodeFile(string(cbBytes), data, opt)
 			if err != nil {
@@ -184,4 +136,58 @@ func normalize(t *testing.T, v any) []map[string]any {
 		t.Fatal(err)
 	}
 	return out
+}
+
+// fixtureOptions builds the decode options a fixture names.
+func fixtureOptions(fx fixture) canon.Options {
+	opt := canon.Default()
+	opt.CodePage = fx.CodePage
+	opt.RecordFormat = fx.RecordFormat
+	opt.RecordLength = fx.RecordLength
+	if f := fx.Framing; f != nil {
+		if f.RecordFormat != "" {
+			opt.RecordFormat = f.RecordFormat
+		}
+		opt.RDWBigEndian = f.RDWBigEndian
+		opt.BDWBigEndian = f.BDWBigEndian
+		opt.RDWAdjustment = f.RDWAdjustment
+		opt.BDWAdjustment = f.BDWAdjustment
+		opt.RDWPartOfRecordLength = f.RDWPartOfRecordLength
+		opt.RecordStartOffset = f.RecordStartOffset
+		opt.RecordEndOffset = f.RecordEndOffset
+		opt.MinRecordLength = f.MinRecordLength
+		opt.MaxRecordLength = f.MaxRecordLength
+	}
+
+	if o := fx.Options; o != nil {
+		opt.NullDetection = o.NullDetection
+		opt.StrictDecimal = o.StrictDecimal
+		opt.FloatIBM = o.FloatIBM
+		opt.DisplayAlwaysString = o.DisplayString
+		opt.RecordLengthField = o.RecordLengthField
+		opt.RecordLengthMap = o.RecordLengthMap
+		opt.SegmentField = o.SegmentField
+		opt.GenerateRecordId = o.GenerateRecordId
+		opt.SegmentIdLevel0 = o.SegmentIdLevel0
+		opt.DropValueFillers = o.DropValueFillers
+		opt.DropGroupFillers = o.DropGroupFillers
+		opt.SchemaKeepOriginal = o.SchemaKeepOriginal
+		opt.GenerateRecordBytes = o.GenerateRecordBytes
+		opt.SegmentIdPrefix = o.SegmentIdPrefix
+		opt.Debug = o.Debug
+		opt.NestChildren = o.NestChildren
+		opt.OnFieldErrorNull = o.OnFieldErrorNull
+		opt.CorruptFields = o.CorruptFields
+		if o.NonTerminals != "" {
+			opt.NonTerminals = strings.Split(o.NonTerminals, ",")
+		}
+		if o.RedefineSegmentIdMap != nil {
+			m := map[string]string{}
+			for k, v := range o.RedefineSegmentIdMap {
+				m[strings.ToUpper(k)] = v
+			}
+			opt.RedefineSegmentIdMap = m
+		}
+	}
+	return opt
 }

@@ -10,6 +10,9 @@
 // Use NewDecoder instead when the input is larger than memory; DecodeFile is a
 // wrapper over it.
 //
+// The reverse direction — rows in, EBCDIC records out — is NewEncoder and
+// EncodeFile, configured with EncodeOptions, which embed these Options.
+//
 // # How values are represented
 //
 //	PIC X / A, PIC N / G, report-edited   string

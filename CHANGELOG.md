@@ -4,6 +4,40 @@ This project follows the compatibility rules in `STABILITY.md`. Entries that
 reject input a previous release accepted are called out explicitly, with the
 reason and the change a caller needs to make.
 
+## Unreleased
+
+### Writing mainframe files
+
+The encoder: rows plus a copybook in, EBCDIC records out, as the exact
+inverse of the decoder. Additive API only; no decoded value changes.
+
+- `canon.EncodeOptions` (embeds `canon.Options`), `canon.DefaultEncode`,
+  `canon.Codec` (`NewCodec`, `NewCodecFromRoot`, `Encode`, `EncodeAs`,
+  `Decode`, `DecodeAs`, `NewRecordReader`, `NewRecordWriter`),
+  `canon.Encoder` (`NewEncoder`, `NewEncoderFor`, `Write`, `WriteAs`,
+  `WriteChecked`, `WriteRaw`, `Close`), `canon.EncodeFile`,
+  `canon.EncodeError`, `canon.ErrMissing`, `canon.ErrUnsupported`.
+- New package `encode`: `Zoned`, `ZonedSeparate`, `Packed`,
+  `PackedUnsigned`, `Binary`, `FloatIEEE`, `FloatHFP`, `DecFloat`,
+  `ExplicitPoint`, `ParseDecimal`, `Rescale`, `ParseRounding`,
+  `FitsDigits`, and the error kinds `ErrOverflow`, `ErrNegativeUnsigned`,
+  `ErrNotRepresentable`.
+- New package `writer`: fixed, RDW, BDW-blocked, text and unframed record
+  framing, configured with `reader.Config`.
+- `encoding.Encoder` (`NewEncoder`, `Bytes`, `Substitute`, `Byte`, `Space`,
+  `Sub`, `IsASCII`), `encoding.MixedEncoder` and `encoding.UnmappableError`.
+  The encoder inverts the decoder's own table; a test holds every built-in
+  page to byte -> rune -> same byte (windows-1252's five unassigned bytes
+  excepted, since they decode to U+FFFD).
+- `copybook.Node.NativeBinary`, set for `COMP-5`/`COMPUTATIONAL-5` and for
+  DB2 `SMALLINT`/`INTEGER`/`BIGINT`: their value range is the storage width,
+  not the PICTURE. Decoding does not read it.
+
+Tested: decode -> encode reproduces 20 of the 28 conformance fixtures byte
+for byte unchanged, one more with `TruncBin`, the DB2 UNLOAD fixture and the
+README example; the seven others differ only in bytes the decoder never
+reads, which the test names. See README, "Writing mainframe files".
+
 ## v1.3.0
 
 ### Correctness — Latin-1 national pages regenerated from ICU

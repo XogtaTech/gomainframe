@@ -53,10 +53,14 @@ type Node struct {
 	SignSeparate       bool
 	Sync               bool // SYNCHRONIZED: align COMP/COMP-1/COMP-2 items on their natural boundary
 	BinaryLittleEndian bool // COMP-9 (little-endian binary)
-	PackedUnsigned     bool // COMP-3U (unsigned packed: no sign nibble)
-	DecFloatBytes      int  // USAGE DECFLOAT storage width: 8 (decimal64) or 16 (decimal128)
-	Drop               bool // excluded from output (dropped FILLER)
-	Children           []*Node
+	// NativeBinary marks COMP-5 / COMPUTATIONAL-5: binary whose value range is
+	// the full storage width rather than the PICTURE's digits. Decoding is the
+	// same either way; the encoder uses it to decide which overflow is an error.
+	NativeBinary   bool
+	PackedUnsigned bool // COMP-3U (unsigned packed: no sign nibble)
+	DecFloatBytes  int  // USAGE DECFLOAT storage width: 8 (decimal64) or 16 (decimal128)
+	Drop           bool // excluded from output (dropped FILLER)
+	Children       []*Node
 
 	// DB2 (LOAD-card schema source) — zero-valued for copybooks:
 	HasNullInd bool // field carries a separate null-indicator byte
