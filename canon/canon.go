@@ -631,12 +631,25 @@ func (d *Decoder) finalize(inner map[string]any, rec []byte, segID string, root 
 // of its data fields (redefine selection applied; no generated/extra columns).
 // It reuses the same validated per-field primitives as DecodeFile and is used by
 // the Parquet writer to serialize heterogeneous nested children as JSON.
+//
+// root must already be laid out (copybook.Layout). A layout with OCCURS
+// DEPENDING ON is decoded as DecodeFile decodes it: each table holds as many
+// elements as its counter says and everything after it moves with it, unless
+// opt.ODOUseMaxSize asks for the fixed maximum-size layout.
 func DecodeOneRecord(root *copybook.Node, rec []byte, dec *encoding.Decoder, opt Options) (map[string]any, error) {
 	segID := ""
 	if opt.SegmentField != "" {
 		segID = readSegID(root, rec, dec, opt.SegmentField)
 	}
 	targets := redefineTargets(root)
+	if !opt.ODOUseMaxSize && copybook.HasODO(root) {
+		// The per-record walk, not the fixed offsets below: those place every
+		// field after a table as if the table were at its maximum, so a short
+		// table read past the end of the record ("out of bounds"). Debug hex
+		// columns are DecodeFile's to add, as on the fixed path here.
+		opt.Debug = false
+		return decodeRecordDyn(root, rec, dec, opt, segID, targets, nil)
+	}
 	inner := make(map[string]any, len(root.Children))
 	for _, c := range root.Children {
 		if c.Drop {
