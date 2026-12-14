@@ -1,0 +1,5 @@
+# Test inputs are exact bytes. A CRLF checkout on Windows would change them
+# (testdata/ascii.dat is line-delimited) and break the byte-for-byte tests.
+*.dat binary
+testdata/** -text
+**/testdata/** -text
