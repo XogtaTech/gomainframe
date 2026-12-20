@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/xogtatech/gomainframe/copybook"
 	"github.com/xogtatech/gomainframe/encode"
 	"github.com/xogtatech/gomainframe/encoding"
 )
@@ -471,10 +472,8 @@ func TestEncoderFramingAndErrors(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var rows []map[string]any
 		for i := 0; i < 5; i++ {
 			r := map[string]any{"a": i, "b": "x"}
-			rows = append(rows, r)
 			if err := e.Write(r); err != nil {
 				t.Fatal(err)
 			}
@@ -618,4 +617,33 @@ func FuzzDecodeEncodeDecode(f *testing.F) {
 			}
 		}
 	})
+}
+
+// A DB2 VARCHAR carries its length in 2 bytes, so a field wider than 65535
+// bytes of text cannot be encoded: the prefix would wrap and name the wrong
+// length. The encoder refuses it rather than write a corrupt record.
+func TestEncodeVarcharLengthOverPrefix(t *testing.T) {
+	const elem = 70000
+	root := &copybook.Node{Name: "R", Occurs: 1, ElemLen: elem, Span: elem, Children: []*copybook.Node{
+		{
+			Name: "V", Occurs: 1, Usage: copybook.Display, ElemLen: elem, Span: elem, VarLen: 2,
+			Pic: &copybook.PicInfo{Category: copybook.CatAlnum, Chars: elem},
+		},
+	}}
+	c, err := NewCodecFromRoot(root, DefaultEncode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := c.Encode(map[string]any{"v": strings.Repeat("A", 66000)})
+	if !errors.Is(err, encode.ErrOverflow) {
+		t.Fatalf("66000-byte VARCHAR: got %d bytes, err %v; want encode.ErrOverflow", len(b), err)
+	}
+	// At the limit the prefix is exact.
+	b, err = c.Encode(map[string]any{"v": strings.Repeat("A", 65535)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b[0] != 0xFF || b[1] != 0xFF {
+		t.Fatalf("65535-byte VARCHAR prefix % X, want FF FF", b[:2])
+	}
 }

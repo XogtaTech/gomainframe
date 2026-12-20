@@ -2,6 +2,7 @@ package canon
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -1150,6 +1151,9 @@ func (c *Codec) encodeText(n *copybook.Node, v any) ([]byte, error) {
 	width := n.ElemLen
 	if n.VarLen == 2 {
 		width -= 2 // DB2 VARCHAR: 2-byte length, then the text
+		// The 2-byte prefix cannot name more than 65535 bytes, however wide
+		// the field; past that it would wrap and name the wrong length.
+		width = min(width, math.MaxUint16)
 	}
 	if len(b) > width {
 		if !strings.EqualFold(c.opt.TextOverflow, "truncate") || c.mixed != nil {
@@ -1159,7 +1163,7 @@ func (c *Codec) encodeText(n *copybook.Node, v any) ([]byte, error) {
 	}
 	out := make([]byte, 0, n.ElemLen)
 	if n.VarLen == 2 {
-		out = append(out, byte(len(b)>>8), byte(len(b))) // #nosec G115 -- big-endian byte packing of a VARCHAR length, at most the field's width (checked above)
+		out = binary.BigEndian.AppendUint16(out, uint16(len(b))) // #nosec G115 -- len(b) <= width <= math.MaxUint16, both enforced above
 	}
 	out = append(out, b...)
 	for len(out) < n.ElemLen {

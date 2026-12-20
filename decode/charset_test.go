@@ -313,7 +313,7 @@ func TestZonedCharsetASCIISignByteExhaustive(t *testing.T) {
 	for _, signed := range []bool{false, true} {
 		for _, leading := range []bool{false, true} {
 			for b := 0; b < 256; b++ {
-				raw := []byte{'4', '7'}
+				var raw []byte
 				if leading {
 					raw = []byte{byte(b), '7'}
 				} else {

@@ -58,14 +58,16 @@ func DecodeDecFloat(raw []byte) (string, error) {
 
 	// Coefficient: leading digit then the declets (3 digits each).
 	var b strings.Builder
-	b.WriteByte(byte('0' + msd)) // #nosec G115 -- a decimal digit, 0-9
+	b.WriteByte(byte('0' + msd)) // #nosec G115 -- msd is 8|g4 or a 3-bit field from the combination bits above, so 0-9
 	base := nbits - 6 - ecbits - declets*10
 	for i := 0; i < declets; i++ {
 		d := bitsAt(raw, base+(declets-1-i)*10, 10)
-		d2, d1, d0 := dpd2bcd(uint16(d)) // #nosec G115 -- a 10-bit declet
-		b.WriteByte(byte('0' + d2))      // #nosec G115 -- a decimal digit, 0-9
-		b.WriteByte(byte('0' + d1))      // #nosec G115 -- a decimal digit, 0-9
-		b.WriteByte(byte('0' + d0))      // #nosec G115 -- a decimal digit, 0-9
+		d2, d1, d0 := dpd2bcd(uint16(d)) // #nosec G115 -- bitsAt reads exactly 10 bits, so d < 1024
+		// dpd2bcd maps every 10-bit declet, canonical or not, to three digits
+		// 0-9 (TestDPDDigitsInRange checks all 1024), so these bytes are '0'-'9'.
+		b.WriteByte(byte('0' + d2)) // #nosec G115 -- hundreds digit of the declet, 0-9 (see above)
+		b.WriteByte(byte('0' + d1)) // #nosec G115 -- tens digit of the declet, 0-9 (see above)
+		b.WriteByte(byte('0' + d0)) // #nosec G115 -- units digit of the declet, 0-9 (see above)
 	}
 	return formatDecFloat(sign == 1, b.String(), exp, precision), nil
 }

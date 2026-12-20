@@ -14,6 +14,13 @@ independent of whether an implementation maps them to int or decimal.
 """
 import json, struct, os
 
+
+def check(cond, msg="fixture self-check failed"):
+    """Fail the generator when a self-check does not hold (an assert would be
+    skipped under python -O and write a bad fixture silently)."""
+    if not cond:
+        raise SystemExit(msg)
+
 OUT = os.path.join(os.path.dirname(__file__), "..", "testdata")
 os.makedirs(OUT, exist_ok=True)
 
@@ -84,7 +91,7 @@ def write_case(case, copybook, records_bytes, expected):
     with open(os.path.join(OUT, f"{case}.expected.json"), "w") as f:
         json.dump(meta, f, indent=2)
     # every record must be equal length for fixed format
-    assert len({len(r) for r in records_bytes}) == 1, f"{case}: ragged records"
+    check(len({len(r) for r in records_bytes}) == 1, f"{case}: ragged records")
     return len(records_bytes[0]), len(blob)
 
 # ==========================================================================
@@ -291,7 +298,7 @@ for c9, c3u, c3u4, hf, pl in t3_rows:
     t3b.append(rec)
     t3e.append({"t3_comp9": c9, "t3_comp3u": c3u, "t3_comp3u4": c3u4,
                 "t3_hfp1": hf, "t3_plain": pl})
-assert len({len(r) for r in t3b}) == 1
+check(len({len(r) for r in t3b}) == 1)
 write_optioned("types3", t3_cpy, b"".join(t3b), t3e,
                {"float_ibm": True}, record_length=len(t3b[0]))
 
@@ -309,7 +316,7 @@ nle.append({"nl_id": 1, "nl_amt": dec_str(12345,2), "nl_name": "ABC"})
 # r2 (nulls)
 nlb.append(e_zoned(2,3,False) + b"\x00\x00\x00\x00" + (b"\x40"*5))
 nle.append({"nl_id": 2, "nl_amt": None, "nl_name": None})
-assert len({len(r) for r in nlb}) == 1
+check(len({len(r) for r in nlb}) == 1)
 write_optioned("nulls", nl_cpy, b"".join(nlb), nle,
                {"null_detection": True}, record_length=len(nlb[0]))
 
@@ -322,7 +329,7 @@ sdb, sde = [], []
 for a, b in [(42, -1000), (9999, 500000)]:
     sdb.append(e_zoned(a,4,False) + e_binary(b,6,True))
     sde.append({"sd_a": dec_str(a,0), "sd_b": dec_str(b,0)})   # strings under strict decimal
-assert len({len(r) for r in sdb}) == 1
+check(len({len(r) for r in sdb}) == 1)
 write_optioned("strict_decimal", sd_cpy, b"".join(sdb), sde,
                {"strict_decimal": True}, record_length=len(sdb[0]))
 
@@ -341,7 +348,7 @@ psb, pse = [], []
 for up, dn, nm in ps_rows:
     psb.append(e_zoned(up,2,False) + e_zoned(dn,2,False) + e_zoned(nm,5,False))
     pse.append({"ps_up": up*1000, "ps_down": dec_str(dn,5), "ps_norm": dec_str(nm,2)})
-assert len({len(r) for r in psb}) == 1
+check(len({len(r) for r in psb}) == 1)
 write_optioned("pscale", ps_cpy, b"".join(psb), pse, {}, record_length=len(psb[0]))
 
 ds_cpy = """      01  DS-REC.
@@ -351,7 +358,7 @@ dsb, dse = [], []
 for val in [42, -42]:
     dsb.append(e_zoned(val,4,True))
     dse.append({"ds_num": ("-" if val<0 else "") + str(abs(val)).rjust(4,"0")})
-assert len({len(r) for r in dsb}) == 1
+check(len({len(r) for r in dsb}) == 1)
 write_optioned("dispstr", ds_cpy, b"".join(dsb), dse, {"display_string": True}, record_length=len(dsb[0]))
 print("\nBuild 3 finish fixtures written")
 
@@ -408,7 +415,7 @@ rd2b, rd2e = [], []
 for kind, big, tail in [("A", "HELLOWORLD", 42), ("B", "GOODBYE-XX", 7)]:
     # RD2-TAIL starts at offset 1+10=11
     rec = e_text(kind,1) + e_text(big,10) + e_zoned(tail,2,False)
-    assert len(rec) == 13, len(rec)
+    check(len(rec) == 13, f"record is {len(rec)} bytes, want 13")
     rd2b.append(rec)
     rd2e.append({"rd2_kind": kind, "rd2_small": big[:4], "rd2_big": big, "rd2_tail": tail})
 write_optioned("redefines_big", rd2_cpy, b"".join(rd2b), rd2e, {}, record_length=13)
