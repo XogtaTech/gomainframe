@@ -26,6 +26,13 @@ import os
 import struct
 from decimal import Decimal
 
+
+def check(cond, msg="fixture self-check failed"):
+    """Fail the generator when a self-check does not hold (an assert would be
+    skipped under python -O and write a bad fixture silently)."""
+    if not cond:
+        raise SystemExit(msg)
+
 OUT = os.path.join(os.path.dirname(__file__), "..", "testdata", "db2")
 
 EBCDIC_SPACE = 0x40
@@ -349,14 +356,14 @@ def build():
 
 def verify(reclen, nrows, plan, data, oracle):
     """Round-trip decode in Python to prove the encodings match the oracle."""
-    assert len(data) == reclen * nrows, f"data {len(data)} != {reclen}*{nrows}"
+    check(len(data) == reclen * nrows, f"data {len(data)} != {reclen}*{nrows}")
     for i in range(nrows):
         rec = data[i * reclen:(i + 1) * reclen]
         exp = oracle[i]
         for name, typ, args, nullable, start, width, nullif in plan:
             off = start - 1
             if nullable and rec[nullif - 1] == 0xFF:
-                assert exp[name] is None
+                check(exp[name] is None)
                 continue
             if typ == "CHAR":
                 got = rec[off:off + width].decode("cp037").rstrip()
@@ -377,7 +384,7 @@ def verify(reclen, nrows, plan, data, oracle):
                 got = decfloat_decode(rec[off:off + width])
             elif typ in ("DATE", "TIMESTAMP"):
                 got = rec[off:off + width].decode("cp037").rstrip()
-            assert str(got) == str(exp[name]), f"row {i} {name}: {got!r} != {exp[name]!r}"
+            check(str(got) == str(exp[name]), f"row {i} {name}: {got!r} != {exp[name]!r}")
     return True
 
 

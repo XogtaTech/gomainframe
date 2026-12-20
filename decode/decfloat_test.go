@@ -47,3 +47,16 @@ func TestDecodeDecFloat(t *testing.T) {
 		t.Errorf("nan: got %q", got)
 	}
 }
+
+// Every 10-bit declet, including the 24 non-canonical encodings, decodes to
+// three digits 0-9: the coefficient writer relies on it.
+func TestDPDDigitsInRange(t *testing.T) {
+	for d := 0; d < 1024; d++ {
+		d2, d1, d0 := dpd2bcd(uint16(d))
+		for _, v := range []int{d2, d1, d0} {
+			if v < 0 || v > 9 {
+				t.Fatalf("declet %#03x decodes to %d%d%d", d, d2, d1, d0)
+			}
+		}
+	}
+}

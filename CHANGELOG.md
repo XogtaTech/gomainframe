@@ -4,6 +4,18 @@ This project follows the compatibility rules in `STABILITY.md`. Entries that
 reject input a previous release accepted are called out explicitly, with the
 reason and the change a caller needs to make.
 
+## Unreleased
+
+### Fix — encoding a DB2 VARCHAR longer than 65535 bytes wrote a wrong length
+
+A DB2 VARCHAR carries its length in a 2-byte prefix. `canon` encoded a value
+longer than 65535 bytes (possible only in a load-card field wider than that)
+with the length wrapped modulo 65536, so the record named the wrong length.
+The encoder now caps a VARCHAR's text at 65535 bytes: a longer value is
+`encode.ErrOverflow`, or is truncated to 65535 bytes with
+`TextOverflow: "truncate"`. This rejects input a previous release accepted;
+such a value was written corrupt before, so no correct output changes.
+
 ## v1.4.0 — 2026-12-14
 
 ### Fix — `DecodeOneRecord` ignored OCCURS DEPENDING ON
