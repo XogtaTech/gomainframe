@@ -6,6 +6,20 @@ reason and the change a caller needs to make.
 
 ## Unreleased
 
+### Fix — DB2 VARGRAPHIC ignored its length prefix
+
+A DB2 VARGRAPHIC column is a 2-byte big-endian length that counts double-byte
+characters (a VARCHAR's counts bytes), then that many characters. `canon`
+treated a VARGRAPHIC from a LOAD card as a fixed double-byte field: decoding
+read the 2 prefix bytes as a character and kept the bytes past the length;
+encoding wrote no prefix at all. Decoding now takes exactly the characters
+the prefix names (without a double-byte page, the hex of just those bytes),
+and encoding writes the prefix in characters, pads with the double-byte
+space, and refuses a value longer than the field or than 65535 characters
+(`encode.ErrOverflow`). The 65535 limit is in characters, so a VARGRAPHIC may
+hold more than 65535 bytes. Decoded VARGRAPHIC values change; the previous
+values were wrong.
+
 ### Fix — encoding a DB2 VARCHAR longer than 65535 bytes wrote a wrong length
 
 A DB2 VARCHAR carries its length in a 2-byte prefix. `canon` encoded a value
