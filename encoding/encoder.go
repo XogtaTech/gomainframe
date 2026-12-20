@@ -164,7 +164,7 @@ func (m *MixedEncoder) Double(s string) ([]byte, error) {
 		if !ok {
 			return nil, &UnmappableError{Page: m.page, Rune: r, Pos: pos}
 		}
-		out = append(out, byte(code>>8), byte(code))
+		out = append(out, byte(code>>8), byte(code)) // #nosec G115 -- byte packing of a 16-bit DBCS code
 		pos++
 	}
 	return out, nil
@@ -189,7 +189,7 @@ func (m *MixedEncoder) Mixed(s string) ([]byte, error) {
 				out = append(out, shiftOut)
 				double = true
 			}
-			out = append(out, byte(code>>8), byte(code))
+			out = append(out, byte(code>>8), byte(code)) // #nosec G115 -- byte packing of a 16-bit DBCS code
 		} else {
 			return nil, &UnmappableError{Page: m.page, Rune: r, Pos: pos}
 		}
