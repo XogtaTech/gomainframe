@@ -1177,26 +1177,42 @@ func (c *Codec) encodeDBCS(n *copybook.Node, v any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A DB2 VARGRAPHIC is a 2-byte length counting double-byte characters,
+	// then the characters; the prefix names at most 65535 of them.
+	width, prefix := n.ElemLen, 0
+	if n.VarLen == 2 {
+		prefix = 2
+		width = min(n.ElemLen-2, 2*math.MaxUint16)
+	}
+	var b []byte
 	if c.mixed == nil {
 		// Without a double-byte page the decoder emits the field as hex; take
 		// that back.
-		b, err := hex.DecodeString(strings.TrimSpace(s))
-		if err != nil || len(b) != n.ElemLen {
-			return nil, fmt.Errorf("PIC N/G without a double-byte code page takes %d bytes as hex", n.ElemLen)
+		b, err = hex.DecodeString(strings.TrimSpace(s))
+		if err != nil || (prefix == 0 && len(b) != n.ElemLen) || len(b)%2 != 0 || len(b) > width {
+			if prefix == 0 {
+				return nil, fmt.Errorf("PIC N/G without a double-byte code page takes %d bytes as hex", n.ElemLen)
+			}
+			return nil, fmt.Errorf("VARGRAPHIC without a double-byte code page takes an even number of bytes, at most %d, as hex", width)
 		}
-		return b, nil
+	} else {
+		b, err = c.mixed.Double(s)
+		if err != nil {
+			return nil, err
+		}
+		if len(b) > width {
+			return nil, fmt.Errorf("%d double-byte characters do not fit a field of %d: %w", len(b)/2, width/2, encode.ErrOverflow)
+		}
 	}
-	b, err := c.mixed.Double(s)
-	if err != nil {
-		return nil, err
+	out := make([]byte, 0, n.ElemLen)
+	if prefix == 2 {
+		out = binary.BigEndian.AppendUint16(out, uint16(len(b)/2)) // #nosec G115 -- len(b) <= width <= 2*math.MaxUint16, enforced above
 	}
-	if len(b) > n.ElemLen {
-		return nil, fmt.Errorf("%d double-byte characters do not fit PIC N(%d): %w", len(b)/2, n.ElemLen/2, encode.ErrOverflow)
+	out = append(out, b...)
+	for len(out) < n.ElemLen {
+		out = append(out, 0x40) // the double-byte space is 0x4040
 	}
-	for len(b) < n.ElemLen {
-		b = append(b, 0x40) // the double-byte space is 0x4040
-	}
-	return b, nil
+	return out, nil
 }
 
 // textOf renders a value written into a text field.

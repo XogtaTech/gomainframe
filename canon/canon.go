@@ -817,6 +817,16 @@ func decodeScalar(n *copybook.Node, cell []byte, dec *encoding.Decoder, opt Opti
 		return dec.String(cell), nil
 	}
 	if n.Pic.Category == copybook.CatDBCS {
+		// DB2 VARGRAPHIC: a 2-byte big-endian length that counts double-byte
+		// characters (not bytes, unlike VARCHAR), then that many characters.
+		if n.VarLen == 2 && len(cell) >= 2 {
+			ln := 2 * (int(cell[0])<<8 | int(cell[1]))
+			if 2+ln <= len(cell) {
+				cell = cell[2 : 2+ln]
+			} else {
+				cell = cell[2:]
+			}
+		}
 		// PIC N / PIC G (USAGE DISPLAY-1): pure double-byte. Decode through the
 		// mixed decoder when the code page provides one; otherwise emit hex so
 		// the bytes are preserved and clearly not mistaken for a number.
