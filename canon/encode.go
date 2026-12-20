@@ -1159,7 +1159,7 @@ func (c *Codec) encodeText(n *copybook.Node, v any) ([]byte, error) {
 	}
 	out := make([]byte, 0, n.ElemLen)
 	if n.VarLen == 2 {
-		out = append(out, byte(len(b)>>8), byte(len(b)))
+		out = append(out, byte(len(b)>>8), byte(len(b))) // #nosec G115 -- big-endian byte packing of a VARCHAR length, at most the field's width (checked above)
 	}
 	out = append(out, b...)
 	for len(out) < n.ElemLen {

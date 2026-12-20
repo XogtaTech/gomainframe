@@ -423,7 +423,7 @@ func FloatHFP(f float64, width int) ([]byte, error) {
 		return nil, fmt.Errorf("encode: %v is below the smallest normalised HFP value: %w", f, ErrNotRepresentable)
 	}
 	if width == 4 {
-		binary.BigEndian.PutUint32(out, uint32(fr))
+		binary.BigEndian.PutUint32(out, uint32(fr)) // #nosec G115 -- a normalised HFP fraction of at most 24 bits here
 	} else {
 		binary.BigEndian.PutUint64(out, fr)
 	}

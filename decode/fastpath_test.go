@@ -2,7 +2,7 @@ package decode
 
 import (
 	"math/big"
-	"math/rand"
+	"math/rand" // nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used -- test only: seeded random data for reproducible tests
 	"testing"
 )
 

@@ -58,14 +58,14 @@ func DecodeDecFloat(raw []byte) (string, error) {
 
 	// Coefficient: leading digit then the declets (3 digits each).
 	var b strings.Builder
-	b.WriteByte(byte('0' + msd))
+	b.WriteByte(byte('0' + msd)) // #nosec G115 -- a decimal digit, 0-9
 	base := nbits - 6 - ecbits - declets*10
 	for i := 0; i < declets; i++ {
 		d := bitsAt(raw, base+(declets-1-i)*10, 10)
-		d2, d1, d0 := dpd2bcd(uint16(d))
-		b.WriteByte(byte('0' + d2))
-		b.WriteByte(byte('0' + d1))
-		b.WriteByte(byte('0' + d0))
+		d2, d1, d0 := dpd2bcd(uint16(d)) // #nosec G115 -- a 10-bit declet
+		b.WriteByte(byte('0' + d2))      // #nosec G115 -- a decimal digit, 0-9
+		b.WriteByte(byte('0' + d1))      // #nosec G115 -- a decimal digit, 0-9
+		b.WriteByte(byte('0' + d0))      // #nosec G115 -- a decimal digit, 0-9
 	}
 	return formatDecFloat(sign == 1, b.String(), exp, precision), nil
 }
