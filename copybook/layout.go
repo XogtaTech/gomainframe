@@ -43,7 +43,11 @@ func computeSpan(n *Node, base int, syncCtx bool) (int, int, error) {
 					return 0, 0, err
 				}
 				c.Offset = rel
-				if end := rel + cs; end > offset {
+				end, err := addSize(rel, cs, c.Name)
+				if err != nil {
+					return 0, 0, err
+				}
+				if end > offset {
 					offset = end
 				}
 				if ca > groupAlign {
@@ -56,7 +60,10 @@ func computeSpan(n *Node, base int, syncCtx bool) (int, int, error) {
 			if a := elemAlign(c, sctx); a > 1 {
 				abs := base + offset
 				if pad := (a - abs%a) % a; pad > 0 {
-					offset += pad
+					var err error
+					if offset, err = addSize(offset, pad, c.Name); err != nil {
+						return 0, 0, err
+					}
 				}
 			}
 			cs, ca, err := computeSpan(c, base+offset, sctx)
@@ -64,7 +71,9 @@ func computeSpan(n *Node, base int, syncCtx bool) (int, int, error) {
 				return 0, 0, err
 			}
 			c.Offset = offset
-			offset += cs
+			if offset, err = addSize(offset, cs, c.Name); err != nil {
+				return 0, 0, err
+			}
 			if ca > groupAlign {
 				groupAlign = ca
 			}
@@ -74,8 +83,15 @@ func computeSpan(n *Node, base int, syncCtx bool) (int, int, error) {
 		// synchronized item stays aligned in every occurrence.
 		if n.Occurs > 1 && groupAlign > 1 {
 			n.ElemLen = roundUp(offset, groupAlign)
+			if n.ElemLen > MaxRecordBytes {
+				return 0, 0, sizeError(n.Name)
+			}
 		}
-		n.Span = n.ElemLen * n.Occurs
+		span, err := mulSize(n.ElemLen, n.Occurs, n.Name)
+		if err != nil {
+			return 0, 0, err
+		}
+		n.Span = span
 		return n.Span, groupAlign, nil
 	}
 
@@ -84,8 +100,32 @@ func computeSpan(n *Node, base int, syncCtx bool) (int, int, error) {
 		return 0, 0, err
 	}
 	n.ElemLen = eb
-	n.Span = eb * n.Occurs
+	if n.Span, err = mulSize(eb, n.Occurs, n.Name); err != nil {
+		return 0, 0, err
+	}
 	return n.Span, elemAlign(n, syncCtx), nil
+}
+
+// Every size Layout computes goes through addSize or mulSize: the operands
+// come from the copybook, so a sum or product is checked against
+// MaxRecordBytes before it is formed, and can neither wrap nor exceed it.
+
+func sizeError(name string) error {
+	return fmt.Errorf("copybook: %q is larger than the maximum record size of %d bytes", name, MaxRecordBytes)
+}
+
+func addSize(a, b int, name string) (int, error) {
+	if a < 0 || b < 0 || b > MaxRecordBytes-a {
+		return 0, sizeError(name)
+	}
+	return a + b, nil
+}
+
+func mulSize(a, b int, name string) (int, error) {
+	if a < 0 || b < 0 || (a != 0 && b > MaxRecordBytes/a) {
+		return 0, sizeError(name)
+	}
+	return a * b, nil
 }
 
 // elemAlign returns the storage-boundary alignment (bytes) of an elementary item

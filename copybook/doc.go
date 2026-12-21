@@ -25,8 +25,9 @@
 // # Untrusted input
 //
 // A copybook usually travels alongside the data it describes and is no more
-// trustworthy, so PICTURE repeat counts are bounded (see MaxPictureRepeat) and
-// levels are validated. Malformed input yields an error, never a panic or an
+// trustworthy, so PICTURE repeat counts are bounded (see MaxPictureRepeat),
+// OCCURS counts are bounded (MaxOccurs), every size Layout computes is checked
+// arithmetic bounded by MaxRecordBytes, and levels are validated. Malformed input yields an error, never a panic or an
 // unbounded allocation; FuzzParse covers this.
 //
 // # Supported clauses

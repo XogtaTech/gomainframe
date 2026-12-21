@@ -338,7 +338,10 @@ func parseEntry(toks []string) (n *Node, skip bool, err error) {
 			}
 			i += 2
 		case "OCCURS":
-			i = parseOccurs(n, toks, i+1)
+			var oerr error
+			if i, oerr = parseOccurs(n, toks, i+1); oerr != nil {
+				return nil, false, oerr
+			}
 		case "USAGE":
 			i++
 			if i < len(toks) && strings.ToUpper(toks[i]) == "IS" {
@@ -407,21 +410,27 @@ func parseEntry(toks []string) (n *Node, skip bool, err error) {
 }
 
 // parseOccurs handles: OCCURS n [TO m] [TIMES] [DEPENDING [ON] f].
-func parseOccurs(n *Node, toks []string, i int) int {
+func parseOccurs(n *Node, toks []string, i int) (int, error) {
 	maxCount := 0
-	if i < len(toks) {
-		if v, e := strconv.Atoi(toks[i]); e == nil {
-			maxCount = v
-			i++
+	count := func() (bool, error) {
+		if i >= len(toks) || !looksNumeric(toks[i]) {
+			return false, nil
 		}
+		v, err := strconv.Atoi(toks[i])
+		if err != nil || v < 0 || v > MaxOccurs {
+			return false, fmt.Errorf("copybook: OCCURS count %s for %q is not between 0 and %d", toks[i], n.Name, MaxOccurs)
+		}
+		maxCount = v
+		i++
+		return true, nil
+	}
+	if _, err := count(); err != nil {
+		return i, err
 	}
 	if i < len(toks) && strings.ToUpper(toks[i]) == "TO" {
 		i++
-		if i < len(toks) {
-			if v, e := strconv.Atoi(toks[i]); e == nil {
-				maxCount = v
-				i++
-			}
+		if _, err := count(); err != nil {
+			return i, err
 		}
 	}
 	if i < len(toks) && strings.ToUpper(toks[i]) == "TIMES" {
@@ -440,7 +449,22 @@ func parseOccurs(n *Node, toks []string, i int) int {
 	if maxCount > 0 {
 		n.Occurs = maxCount
 	}
-	return i
+	return i, nil
+}
+
+// looksNumeric reports whether a token is meant as a number: an optional sign
+// and digits. One that does not parse is then an error, not a token to skip.
+func looksNumeric(tok string) bool {
+	tok = strings.TrimPrefix(strings.TrimPrefix(tok, "-"), "+")
+	if tok == "" {
+		return false
+	}
+	for _, c := range tok {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // parseSign handles: SIGN [IS] {LEADING|TRAILING} [SEPARATE [CHARACTER]].
