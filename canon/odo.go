@@ -93,7 +93,29 @@ func decodeDyn(n *copybook.Node, rec []byte, base int, counters map[string]int64
 	}
 
 	if occurs != 1 || n.DependingOn != "" {
-		list := make([]any, 0, occurs)
+		// A data-driven count must fit the record before it sizes anything.
+		// minElemLen is a lower bound (a nested table that may be empty counts
+		// as zero), so a record that fits is never refused here. Under the
+		// short-record policies the missing entries become nulls, as before,
+		// but the slice is still sized by what the record holds, not by the
+		// claim.
+		remaining := len(rec) - base
+		if remaining < 0 {
+			remaining = 0
+		}
+		minLen := minElemLen(n)
+		strict := opt.OnShort == "" && !opt.OnFieldErrorNull
+		if n.DependingOn != "" && strict && minLen > 0 && occurs > remaining/minLen {
+			return nil, 0, fmt.Errorf("canon: ODO count %d for %q needs at least %d bytes; the record has %d from offset %d",
+				occurs, n.Name, int64(occurs)*int64(minLen), remaining, base)
+		}
+		capHint := occurs
+		if minLen > 0 && capHint > remaining/minLen+1 {
+			capHint = remaining/minLen + 1
+		} else if minLen == 0 && capHint > 1024 {
+			capHint = 1024
+		}
+		list := make([]any, 0, capHint)
 		total := 0
 		for k := 0; k < occurs; k++ {
 			ev, ec, err := decodeElemDyn(n, rec, base+total, counters, dec, opt)
@@ -189,4 +211,26 @@ func rawInt(n *copybook.Node, cell []byte, cs decode.Charset) (int64, bool) {
 		return 0, false
 	}
 	return v.Int64(), true
+}
+
+// minElemLen is the fewest bytes one occurrence of n can occupy: its laid-out
+// length, with every nested OCCURS DEPENDING ON table taken as empty and
+// REDEFINES members (which overlay a sibling) contributing nothing.
+func minElemLen(n *copybook.Node) int {
+	if !n.IsGroup() {
+		return n.ElemLen
+	}
+	total := 0
+	for _, c := range n.Children {
+		if c.Redefines != "" || c.DependingOn != "" {
+			continue
+		}
+		occ := c.Occurs
+		if occ < 1 {
+			occ = 1
+		}
+		// Layout bounded every span by MaxRecordBytes, so this cannot wrap.
+		total += minElemLen(c) * occ
+	}
+	return total
 }

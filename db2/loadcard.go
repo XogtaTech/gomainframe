@@ -71,8 +71,14 @@ func parseClause(raw string) (*copybook.Node, int, error) {
 		return nil, 0, fmt.Errorf("db2: cannot parse clause %q", raw)
 	}
 	name := m[1]
-	start, _ := strconv.Atoi(m[2])
-	end, _ := strconv.Atoi(m[3])
+	start, err := position(m[2], name)
+	if err != nil {
+		return nil, 0, err
+	}
+	end, err := position(m[3], name)
+	if err != nil {
+		return nil, 0, err
+	}
 	rest := m[4]
 	if end < start {
 		return nil, 0, fmt.Errorf("db2: %s POSITION(%d:%d) end before start", name, start, end)
@@ -84,7 +90,10 @@ func parseClause(raw string) (*copybook.Node, int, error) {
 	// Null indicator (strip it out of the type text first).
 	typeText := rest
 	if nm := reNullif.FindStringSubmatch(rest); nm != nil {
-		pos, _ := strconv.Atoi(nm[1])
+		pos, err := position(nm[1], name)
+		if err != nil {
+			return nil, 0, err
+		}
 		b, _ := strconv.ParseUint(nm[2], 16, 8)
 		n.HasNullInd = true
 		n.NullIndAt = pos - 1
@@ -95,6 +104,18 @@ func parseClause(raw string) (*copybook.Node, int, error) {
 		return nil, 0, fmt.Errorf("db2: %s: %w", name, err)
 	}
 	return n, end, nil
+}
+
+// position reads a 1-based byte position. Positions size the record, as a
+// copybook's PICTUREs do, so they are held to the same bound: 1 to
+// copybook.MaxRecordBytes. strconv.Atoi clamps an overlong number to
+// MaxInt64 and the caller used to ignore the error.
+func position(text, name string) (int, error) {
+	v, err := strconv.Atoi(text)
+	if err != nil || v < 1 || v > copybook.MaxRecordBytes {
+		return 0, fmt.Errorf("db2: %s: position %s is not between 1 and %d", name, text, copybook.MaxRecordBytes)
+	}
+	return v, nil
 }
 
 // applyType maps a DB2 column type to Usage / PicInfo on n.

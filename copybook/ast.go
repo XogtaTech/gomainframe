@@ -74,6 +74,18 @@ type Node struct {
 	Span    int // ElemLen * Occurs
 }
 
+// MaxOccurs bounds an OCCURS count, and MaxRecordBytes the size Layout will
+// compute for any item, the record included. Both are IBM Enterprise COBOL's
+// own maxima (a table of at most 999,999,999 entries, a group of at most
+// 999,999,999 bytes), so they refuse nothing a real compiler accepts; what
+// they refuse is a copybook whose sizes overflow when multiplied out — X(8)
+// OCCURS 2^61 used to wrap to a length of 0 and lay every later field on top
+// of the table.
+const (
+	MaxOccurs      = 999_999_999
+	MaxRecordBytes = 999_999_999
+)
+
 // MaxODOCount bounds OCCURS DEPENDING ON expansion when a copybook declares no
 // explicit "TO max". A corrupt counter field in a malformed record could
 // otherwise drive an unbounded loop or slice growth during decode/write.

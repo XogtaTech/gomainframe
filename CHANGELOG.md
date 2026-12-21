@@ -6,6 +6,31 @@ reason and the change a caller needs to make.
 
 ## Unreleased
 
+### Security — layout sizes are checked, and ODO counts must fit the record
+
+Rejects input a previous release accepted:
+
+- **OCCURS counts are bounded and every layout size is checked.** An OCCURS
+  count must be between 0 and `copybook.MaxOccurs` (999,999,999, IBM
+  Enterprise COBOL's own maximum); a count that is not a valid number is an
+  error instead of being ignored (it used to leave `OCCURS 1`). `Layout`
+  computes every offset, element length and span with checked arithmetic
+  bounded by `copybook.MaxRecordBytes` (999,999,999 bytes), and fails instead
+  of wrapping: `PIC X(8) OCCURS 2^61` used to produce a span of 0, laying
+  every later field on top of the table. A copybook a real compiler accepts
+  is unaffected.
+- **An ODO count is checked against the record before anything is
+  allocated.** Under the default (strict) short-record policy a count whose
+  entries cannot fit in the rest of the record is refused up front, naming
+  the count, the bytes it needs and the bytes left; a 7-byte record claiming
+  1,048,576 entries used to preallocate 16 MiB first. Nested tables that may
+  be empty count as zero bytes, so a record that fits is never refused. Under
+  `OnShort` null/pad or `OnFieldErrorNull` the missing entries are still nulls,
+  but the slice is sized by what the record holds.
+- **LOAD-card positions are bounded.** `POSITION(s:e)` and `NULLIF(p)` must be
+  between 1 and `copybook.MaxRecordBytes`. An overlong number used to be
+  clamped to MaxInt64 and a position of 0 gave an offset of -1.
+
 - The README says what `ci/check.sh` needs from the network, and how to run
   it air-gapped.
 
