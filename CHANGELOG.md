@@ -4,6 +4,11 @@ This project follows the compatibility rules in `STABILITY.md`. Entries that
 reject input a previous release accepted are called out explicitly, with the
 reason and the change a caller needs to make.
 
+## Unreleased
+
+- The README says what `ci/check.sh` needs from the network, and how to run
+  it air-gapped.
+
 ## v1.4.1 — 2026-12-21
 
 ### Fix — DB2 VARGRAPHIC ignored its length prefix
