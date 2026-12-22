@@ -45,7 +45,7 @@ go get github.com/xogtatech/gomainframe
 Requires Go 1.26 or newer (v1.3.0 onwards); v1.1.0 through v1.2.0 require
 Go 1.26.8+, and v1.0.x supports Go 1.22+.
 
-**Status:** v1, stable. The latest release is v1.4.1; exported APIs and decoded
+**Status:** v1, stable. The latest release is v1.5.0; exported APIs and decoded
 values follow [STABILITY.md](STABILITY.md), and every change is in
 [CHANGELOG.md](CHANGELOG.md). Security reports go to security@xogtatech.com
 ([SECURITY.md](SECURITY.md)).
